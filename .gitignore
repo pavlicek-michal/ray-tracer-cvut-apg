@@ -1,3 +1,9 @@
+#testapp ignore
+testapp_d
+testapp
+
+
+
 ##### Windows
 # Windows thumbnail cache files
 Thumbs.db

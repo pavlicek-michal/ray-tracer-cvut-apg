@@ -7,6 +7,11 @@ set(NAME testapp)
 # A name of the project.
 project(${NAME})
 
+# Specify C++17 standard
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_CXX_EXTENSIONS OFF)
+
 # GLUT.
 find_package(GLUT)
 
@@ -24,7 +29,7 @@ if (APPLE)
 endif (APPLE)
 
 # Do not use GUI by default.
-add_definitions(-DUSE_GUI=0)
+add_definitions(-DUSE_GUI=1)
 
 set(HDR
   hdrloader.h
