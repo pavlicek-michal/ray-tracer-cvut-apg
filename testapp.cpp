@@ -9,7 +9,9 @@
 
 /// uncomment the tests you wish to run
 
-//#define TEST0
+#define GL_SILENCE_DEPRECATION 1
+
+#define TEST0
 //#define TEST1
 //#define TEST2
 //#define TEST3
