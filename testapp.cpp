@@ -10,13 +10,14 @@
 /// uncomment the tests you wish to run
 
 #define GL_SILENCE_DEPRECATION 1
+#define RUN_UNIT_TESTS true
 
-#define TEST0
-//#define TEST1
-//#define TEST2
-//#define TEST3
-//#define TEST4
-//#define TEST5
+// #define TEST0
+#define TEST1
+// #define TEST2
+// #define TEST3
+// #define TEST4
+// #define TEST5
 
 #ifdef TEST0
 #define WIDTH 800
@@ -76,10 +77,10 @@
 #endif
 
 #ifndef WIDTH
-#  define WIDTH 800
+#define WIDTH 800
 #endif
 #ifndef HEIGHT
-#  define HEIGHT 600
+#define HEIGHT 600
 #endif
 
 #define _USE_MATH_DEFINES
@@ -100,6 +101,7 @@
 #include "nffread.h"
 #include "nffstore.h"
 #include "sgl.h"
+#include "sgl_math.h"
 #include "timer.h"
 
 using namespace std;
@@ -126,10 +128,10 @@ class Vector3
 public:
   float x, y, z;
   Vector3(float xx, float yy, float zz) : x(xx), y(yy), z(zz) {}
-  inline friend float SqrMagnitude(const Vector3 &v) { return v.x*v.x + v.y*v.y + v.z*v.z; }
+  inline friend float SqrMagnitude(const Vector3 &v) { return v.x * v.x + v.y * v.y + v.z * v.z; }
   Vector3 &operator/=(float A)
   {
-    float a = 1.0f/A;
+    float a = 1.0f / A;
     x *= a;
     y *= a;
     z *= a;
@@ -137,7 +139,7 @@ public:
   }
   inline friend Vector3 CrossProd(const Vector3 &A, const Vector3 &B)
   {
-    return Vector3(A.y*B.z - A.z*B.y, A.z*B.x - A.x*B.z, A.x*B.y - A.y*B.x);
+    return Vector3(A.y * B.z - A.z * B.y, A.z * B.x - A.x * B.z, A.x * B.y - A.y * B.x);
   }
 };
 
@@ -148,7 +150,8 @@ typedef unsigned int uint;
 void WriteTGA(const char *aFilename)
 {
   float *data = (float *)sglGetColorBufferPointer();
-  if (data == NULL) {
+  if (data == NULL)
+  {
     cerr << "No color buffer data to output into " << aFilename << endl;
     return;
   }
@@ -177,14 +180,16 @@ void WriteTGA(const char *aFilename)
 
   std::ofstream outFile;
   outFile.open(aFilename, std::ios::binary);
-  if (!outFile) {
-    //throw std::exception("Could not open required file");
+  if (!outFile)
+  {
+    // throw std::exception("Could not open required file");
     cerr << "Could not open required file " << aFilename << endl;
   }
 
   outFile.write(reinterpret_cast<char *>(&header), 18);
 
-  for (uint i = 0; i < (3 * resX * resY);) {
+  for (uint i = 0; i < (3 * resX * resY);)
+  {
     uint8 r, g, b;
     r = static_cast<uint8>(std::max(0.f, std::min(1.f, data[i++])) * 255.f);
     g = static_cast<uint8>(std::max(0.f, std::min(1.f, data[i++])) * 255.f);
@@ -246,8 +251,8 @@ void sgluLookAt(float eyex, float eyey, float eyez,
 void sgluPerspective(float fovy, float aspect, float zNear, float zFar)
 {
   fovy *= (3.1415926535 / 180);
-  float h2 = tan(fovy/2) * zNear;
-  float w2 = h2*aspect;
+  float h2 = tan(fovy / 2) * zNear;
+  float w2 = h2 * aspect;
   sglFrustum(-w2, w2, -h2, h2, zNear, zFar);
 }
 
@@ -283,22 +288,22 @@ void poly4(int idx[4], float p[][3])
 void cube()
 {
   float vertices[][3] = {
-    {0, 0, 0},
-    {1, 1, 1},
-    {1, 1, -1},
-    {1, -1, 1},
-    {1, -1, -1},
-    {-1, 1, 1},
-    {-1, 1, -1},
-    {-1, -1, 1},
+      {0, 0, 0},
+      {1, 1, 1},
+      {1, 1, -1},
+      {1, -1, 1},
+      {1, -1, -1},
+      {-1, 1, 1},
+      {-1, 1, -1},
+      {-1, -1, 1},
       {-1, -1, -1}};
   int indices[][4] = {
-    {2, 1, 3, 4},
-    {5, 6, 8, 7},
-    {1, 2, 6, 5},
-    {4, 3, 7, 8},
-    {3, 1, 5, 7},
-    {2, 4, 8, 6}};
+      {2, 1, 3, 4},
+      {5, 6, 8, 7},
+      {1, 2, 6, 5},
+      {4, 3, 7, 8},
+      {3, 1, 5, 7},
+      {2, 4, 8, 6}};
 
   sglColor3f(0, 0, 1);
   poly4(indices[0], vertices);
@@ -337,24 +342,26 @@ void DrawTestScene0A(void)
   sglLoadIdentity();
 
   float centerX = 0, centerY = 0;
-  //float centerX=0, centerY=0;
+  // float centerX=0, centerY=0;
 
   int numSegments = 32;
-  float angleStep = 0.5*M_PI / (float)numSegments;
+  float angleStep = 0.5 * M_PI / (float)numSegments;
 
   int numCircles = 64;
   float radiusStep = Height / numCircles;
-  //float radiusStep = .5f/numCircles;
+  // float radiusStep = .5f/numCircles;
   float r = radiusStep;
-  for (int j = 0; j < numCircles; j++, r += radiusStep) {
+  for (int j = 0; j < numCircles; j++, r += radiusStep)
+  {
     // point test
     sglColor3f(j / (float)numCircles, j / (float)numCircles, j / (float)numCircles);
     sglPointSize(1);
     sglBegin(SGL_POINTS);
     {
-      for (int i = 0; i < numSegments; i++) {
+      for (int i = 0; i < numSegments; i++)
+      {
         float angle = angleStep * (float)i;
-        sglVertex2f(centerX + r*cosf(angle), centerY + r*sinf(angle));
+        sglVertex2f(centerX + r * cosf(angle), centerY + r * sinf(angle));
       }
     }
     sglEnd();
@@ -373,17 +380,18 @@ void DrawTestScene0B(void)
   float centerX = 0, centerY = 0;
   //  float centerX=0, centerY=0;
   int numSegments = 64;
-  float angleStep = 0.25f*M_PI / (float)numSegments;
+  float angleStep = 0.25f * M_PI / (float)numSegments;
   float r = Height;
-  //float r=0.5f;
-  // line test
+  // float r=0.5f;
+  //  line test
   sglPointSize(1);
-  for (int i = 0; i < numSegments; i++) {
+  for (int i = 0; i < numSegments; i++)
+  {
     sglColor3f(i / (float)numSegments, i / (float)numSegments, i / (float)numSegments);
     float angle = angleStep * (float)i;
     sglBegin(SGL_LINES);
     sglVertex2f(centerX, centerY);
-    sglVertex2f(centerX + r*cosf(angle), centerY + r*sinf(angle));
+    sglVertex2f(centerX + r * cosf(angle), centerY + r * sinf(angle));
     sglEnd();
   }
 }
@@ -399,7 +407,7 @@ void DrawTestScene1A(void)
   // set the projection matrix
   sglMatrixMode(SGL_PROJECTION);
   sglLoadIdentity();
-  sglOrtho(-10 * (float)Width/Height, 10 * (float)Width/Height, -10, 10, -1, 1);
+  sglOrtho(-10 * (float)Width / Height, 10 * (float)Width / Height, -10, 10, -1, 1);
 
   // set the modelview matrix
   sglMatrixMode(SGL_MODELVIEW);
@@ -407,20 +415,22 @@ void DrawTestScene1A(void)
 
   float offsetx, offsety = -6;
   int numInitSegments = 8, i;
-  float segment = 2.0*M_PI / (float)numInitSegments;
+  float segment = 2.0 * M_PI / (float)numInitSegments;
 
   float r = 0.2;
-  for (unsigned int rcnt = 12; rcnt > 0; rcnt--, r += 0.2) {
+  for (unsigned int rcnt = 12; rcnt > 0; rcnt--, r += 0.2)
+  {
     offsetx = -7.25;
 
     // point test
-    sglColor3f(r/3, r/3, r/3);
+    sglColor3f(r / 3, r / 3, r / 3);
     sglPointSize(3);
     sglBegin(SGL_POINTS);
     {
-      for (i = 0; i < numInitSegments; i++) {
+      for (i = 0; i < numInitSegments; i++)
+      {
         float angle = segment * (float)i;
-        sglVertex2f(offsetx + r*cosf(angle), offsety + r*sinf(angle));
+        sglVertex2f(offsetx + r * cosf(angle), offsety + r * sinf(angle));
       }
     }
     sglEnd();
@@ -430,9 +440,10 @@ void DrawTestScene1A(void)
     // line test
     sglColor3f(1, 0, 0);
     sglBegin(SGL_LINES);
-    for (i = 0; i < numInitSegments; i++) {
+    for (i = 0; i < numInitSegments; i++)
+    {
       float angle = segment * (float)i;
-      sglVertex2f(offsetx + r*cos(angle), offsety + r*sin(angle));
+      sglVertex2f(offsetx + r * cos(angle), offsety + r * sin(angle));
     }
     sglEnd();
 
@@ -441,9 +452,10 @@ void DrawTestScene1A(void)
     // line strip test
     sglColor3f(0, 1, 0);
     sglBegin(SGL_LINE_STRIP);
-    for (i = 0; i < numInitSegments; i++) {
+    for (i = 0; i < numInitSegments; i++)
+    {
       float angle = segment * (float)i;
-      sglVertex2f(offsetx + r*cos(angle), offsety + r*sin(angle));
+      sglVertex2f(offsetx + r * cos(angle), offsety + r * sin(angle));
     }
     sglEnd();
 
@@ -452,15 +464,15 @@ void DrawTestScene1A(void)
     // line loop test
     sglColor3f(0, 0, 1);
     sglBegin(SGL_LINE_LOOP);
-    for (i = 0; i < numInitSegments; i++) {
+    for (i = 0; i < numInitSegments; i++)
+    {
       float angle = segment * (float)i;
-      sglVertex2f(offsetx + r*cos(angle), offsety + r*sin(angle));
+      sglVertex2f(offsetx + r * cos(angle), offsety + r * sin(angle));
     }
     sglEnd();
-
   } // for r...
 
-  offsety += 2.5*r;
+  offsety += 2.5 * r;
 
   sglAreaMode(SGL_LINE);
 
@@ -468,8 +480,9 @@ void DrawTestScene1A(void)
 
   // ellipse drawing
   sglColor3f(1, 0, 1);
-  for (i = 0; i < numInitSegments; i++) {
-    sglEllipse(0, 0, 0, (i + 1) * 2.5*r / numInitSegments, (numInitSegments - i) * 2.5*r / numInitSegments);
+  for (i = 0; i < numInitSegments; i++)
+  {
+    sglEllipse(0, 0, 0, (i + 1) * 2.5 * r / numInitSegments, (numInitSegments - i) * 2.5 * r / numInitSegments);
   }
 
   sglColor3f(0, 1, 1);
@@ -482,10 +495,11 @@ void DrawTestScene1A(void)
 
   sglColor3f(1, 1, 0);
 
-  float rr = r/5;
-  for (unsigned int rcnt = 5; rcnt > 0; rcnt--, rr += r/5) {
-    sglCircle(offsetx - 1, offsety, 0, 0.5*rr);
-    sglCircle(offsetx + 3, offsety, 0, 1.5*rr);
+  float rr = r / 5;
+  for (unsigned int rcnt = 5; rcnt > 0; rcnt--, rr += r / 5)
+  {
+    sglCircle(offsetx - 1, offsety, 0, 0.5 * rr);
+    sglCircle(offsetx + 3, offsety, 0, 1.5 * rr);
   }
 
   offsetx = r;
@@ -493,9 +507,10 @@ void DrawTestScene1A(void)
   sglColor3f(1, 1, 1);
 
   rr = 0.4;
-  for (unsigned int rcnt = 9; rcnt > 0; rcnt--, rr += 0.4) {
-    sglArc(offsetx, offsety, 0, rr, 0, M_PI/2);
-    sglArc(offsetx + 4, offsety, 0, rr, M_PI*2/2, M_PI*3/2);
+  for (unsigned int rcnt = 9; rcnt > 0; rcnt--, rr += 0.4)
+  {
+    sglArc(offsetx, offsety, 0, rr, 0, M_PI / 2);
+    sglArc(offsetx + 4, offsety, 0, rr, M_PI * 2 / 2, M_PI * 3 / 2);
   }
 }
 
@@ -536,7 +551,7 @@ void DrawTestScene1B(void)
 
   sglColor3f(1, 0, 0);
   sglTranslate(-3, 0, 0);
-  sglRotate2D(M_PI*1/8, 0, 0);
+  sglRotate2D(M_PI * 1 / 8, 0, 0);
   box();
 
   sglColor3f(0, 0, 1);
@@ -548,7 +563,7 @@ void DrawTestScene1B(void)
   sglColor3f(0, 1, 1);
   sglLoadIdentity();
   sglTranslate(6, 0, 0);
-  sglRotate2D(M_PI*1/8, 0, 0);
+  sglRotate2D(M_PI * 1 / 8, 0, 0);
   sglScale(0.5, 2, 1);
   box();
 
@@ -565,7 +580,7 @@ void DrawTestScene1B(void)
 
   sglColor3f(1, 0, 0);
   sglTranslate(-3, 0, 0);
-  sglRotate2D(M_PI*1/8, 0, 0);
+  sglRotate2D(M_PI * 1 / 8, 0, 0);
   sglArc(0, 0, 0, 1, 0, 4);
 
   sglColor3f(0, 0, 1);
@@ -579,7 +594,7 @@ void DrawTestScene1B(void)
   sglLoadIdentity();
   sglTranslate(0, 4, 0);
   sglTranslate(6, 0, 0);
-  sglRotate2D(M_PI*1/8, 0, 0);
+  sglRotate2D(M_PI * 1 / 8, 0, 0);
   sglScale(0.5, 2, 1);
   sglArc(0, 0, 0, 1, 0, 4);
 
@@ -596,7 +611,7 @@ void DrawTestScene1B(void)
 
   sglColor3f(1, 0, 0);
   sglTranslate(-3, 0, 0);
-  sglRotate2D(M_PI*1/8, 0, 0);
+  sglRotate2D(M_PI * 1 / 8, 0, 0);
   sglEllipse(0, 0, 0, 1.5, 0.7);
 
   sglColor3f(0, 0, 1);
@@ -610,7 +625,7 @@ void DrawTestScene1B(void)
   sglLoadIdentity();
   sglTranslate(0, -4, 0);
   sglTranslate(6, 0, 0);
-  sglRotate2D(M_PI*1/8, 0, 0);
+  sglRotate2D(M_PI * 1 / 8, 0, 0);
   sglScale(0.5, 2, 1);
   sglEllipse(0, 0, 0, 1.5, 0.7);
 }
@@ -619,13 +634,15 @@ void DrawTestScene1B(void)
 void branch(int depth, float rot)
 {
   sglPushMatrix();
-  for (int i = 0; i < 3; i++) {
+  for (int i = 0; i < 3; i++)
+  {
     sglScale(0.87, 0.87, 1);
-    sglRotate2D(rot*0.15, 0, 1);
+    sglRotate2D(rot * 0.15, 0, 1);
     sglTranslate(0, 2, 0);
     box();
   }
-  if (depth < 3) {
+  if (depth < 3)
+  {
     branch(depth + 1, 1);
     sglColor3f(0, 1, 0);
     branch(depth + 1, -1);
@@ -681,9 +698,10 @@ void butterfly()
 void ellipses(float r, float R, float G, float B)
 {
   int numInitSegments = 10;
-  for (int i = 0; i < numInitSegments; i++) {
+  for (int i = 0; i < numInitSegments; i++)
+  {
     float c = float(i) / numInitSegments;
-    sglColor3f(c*R, c*G, c*B);
+    sglColor3f(c * R, c * G, c * B);
     sglEllipse(0, 0, 0, r * float(i + 1) / numInitSegments, r * float(numInitSegments - i) / numInitSegments);
   }
 }
@@ -691,12 +709,13 @@ void ellipses(float r, float R, float G, float B)
 /// render a bunch of colorful arcs
 void arcs(float initr, unsigned int rcnt, float R, float G, float B)
 {
-  for (float r = initr; rcnt > 0 && r > 0.0; rcnt--, r -= 0.2) {
+  for (float r = initr; rcnt > 0 && r > 0.0; rcnt--, r -= 0.2)
+  {
     float c = r / initr;
-    sglColor3f(c*R, c*G, c*B);
+    sglColor3f(c * R, c * G, c * B);
     float seg = 0;
-    for (unsigned int segcnt = 0; segcnt < 8; segcnt++, seg += M_PI*2/8)
-      sglArc(0, 0, 0, r, seg, seg + M_PI*2/16);
+    for (unsigned int segcnt = 0; segcnt < 8; segcnt++, seg += M_PI * 2 / 8)
+      sglArc(0, 0, 0, r, seg, seg + M_PI * 2 / 16);
   }
 }
 
@@ -765,7 +784,8 @@ void DrawTestScene2B()
 
   // circles
   float r = 1.2;
-  for (unsigned int rcnt = 11; rcnt > 0 && r > 0.0; rcnt--, r -= 0.1) {
+  for (unsigned int rcnt = 11; rcnt > 0 && r > 0.0; rcnt--, r -= 0.1)
+  {
     sglColor3f(0, r, r);
     sglAreaMode(SGL_FILL);
     sglCircle(0, 0, 0, r);
@@ -787,7 +807,7 @@ void DrawTestScene2B()
   sglAreaMode(SGL_LINE);
   ellipses(1.4, 0, 1, 1);
   sglTranslate(0, -3, 0);
-  sglRotate2D(M_PI*0.25, 0, 0);
+  sglRotate2D(M_PI * 0.25, 0, 0);
   sglAreaMode(SGL_FILL);
   ellipses(1.4, 1, 1, 0);
   sglAreaMode(SGL_LINE);
@@ -811,7 +831,7 @@ void DrawTestScene2C(void)
   // set the projection matrix
   sglMatrixMode(SGL_PROJECTION);
   sglLoadIdentity();
-  sgluPerspective(45, (float)Width/Height, 0.1, 10.0);
+  sgluPerspective(45, (float)Width / Height, 0.1, 10.0);
 
   // set the modelview matrix
   sglMatrixMode(SGL_MODELVIEW);
@@ -845,31 +865,33 @@ void DrawTestScene2D(NFFStore &nffstore)
   // projection transformation
   sglMatrixMode(SGL_PROJECTION);
   sglLoadIdentity();
-  sgluPerspective(nffstore.angle, (float)Width/Height, 1.0, 1800.0);
+  sgluPerspective(nffstore.angle, (float)Width / Height, 1.0, 1800.0);
 
   // modelview transformation
   sglMatrixMode(SGL_MODELVIEW);
   sglLoadIdentity();
   sgluLookAt(
-    nffstore.from.x,
-    nffstore.from.y,
-    nffstore.from.z,
-    nffstore.at.x,
-    nffstore.at.y,
-    nffstore.at.z,
-    nffstore.up.x,
-    nffstore.up.y,
-    nffstore.up.z);
+      nffstore.from.x,
+      nffstore.from.y,
+      nffstore.from.z,
+      nffstore.at.x,
+      nffstore.at.y,
+      nffstore.at.z,
+      nffstore.up.x,
+      nffstore.up.y,
+      nffstore.up.z);
 
   // render the geometry from the NFF file
   NFFStore::TMatGroupList::const_iterator giter = nffstore.matgroups.begin();
-  for (; giter != nffstore.matgroups.end(); ++giter) {
+  for (; giter != nffstore.matgroups.end(); ++giter)
+  {
     const NFFStore::Material &m = giter->material;
     sglColor3f(m.col.r * m.kd, m.col.g * m.kd, m.col.b * m.kd);
     const NFFStore::TriangleList &tlist = giter->geometry;
 
     NFFStore::TriangleList::const_iterator titer = tlist.begin();
-    for (; titer != tlist.end(); ++titer) {
+    for (; titer != tlist.end(); ++titer)
+    {
       const NFFStore::Triangle &t = *titer;
       sglBegin(SGL_POLYGON);
       for (int i = 0; i < 3; i++)
@@ -886,13 +908,15 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
   Timer timer;
 
   FILE *f = fopen(scenename, "rt");
-  if (!f) {
+  if (!f)
+  {
     cerr << "Could not open " << scenename << " for reading." << std::endl;
     return 0;
   }
 
   char errstring[4000];
-  if (ReadNFF(f, errstring, &nffstore) < 0) {
+  if (ReadNFF(f, errstring, &nffstore) < 0)
+  {
     cerr << "Error in NFF file " << scenename << ":\n"
          << errstring << std::endl;
     fclose(f);
@@ -915,7 +939,8 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
   sglBeginScene();
   // iterate over all the geometry from the NFF file
   NFFStore::TMatGroupList::const_iterator giter = nffstore.matgroups.begin();
-  for (; giter != nffstore.matgroups.end(); ++giter) {
+  for (; giter != nffstore.matgroups.end(); ++giter)
+  {
     const NFFStore::Material &m = giter->material;
     sglMaterial(m.col.r,
                 m.col.g,
@@ -929,7 +954,8 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
     /// store all polygons (converted into triangles)
     const NFFStore::TriangleList &tlist = giter->geometry;
     NFFStore::TriangleList::const_iterator titer = tlist.begin();
-    for (; titer != tlist.end(); ++titer) {
+    for (; titer != tlist.end(); ++titer)
+    {
       const NFFStore::Triangle &t = *titer;
       sglBegin(SGL_POLYGON);
       for (int i = 0; i < 3; i++)
@@ -940,7 +966,8 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
     /// store spheres
     const NFFStore::SphereList &slist = giter->spheres;
     NFFStore::SphereList::const_iterator siter = slist.begin();
-    for (; siter != slist.end(); ++siter) {
+    for (; siter != slist.end(); ++siter)
+    {
       const NFFStore::Sphere &s = *siter;
       sglSphere(s.center.x,
                 s.center.y,
@@ -951,7 +978,8 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
 
   // iterate over all point lights from the NFF file
   std::list<NFFStore::PointLight>::const_iterator liter = nffstore.pointLights.begin();
-  for (; liter != nffstore.pointLights.end(); ++liter) {
+  for (; liter != nffstore.pointLights.end(); ++liter)
+  {
     const NFFStore::PointLight &l = *liter;
     sglPointLight(l.position.x,
                   l.position.y,
@@ -963,7 +991,8 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
 
   // iterate over all the geometry from the NFF file
   NFFStore::TLightGroupList::const_iterator aliter = nffstore.lightgroups.begin();
-  for (; aliter != nffstore.lightgroups.end(); ++aliter) {
+  for (; aliter != nffstore.lightgroups.end(); ++aliter)
+  {
     sglEmissiveMaterial(aliter->intensity.r,
                         aliter->intensity.g,
                         aliter->intensity.b,
@@ -974,7 +1003,8 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
     /// store all polygons (converted into triangles)
     const NFFStore::TriangleList &tlist = aliter->geometry;
     NFFStore::TriangleList::const_iterator titer = tlist.begin();
-    for (; titer != tlist.end(); ++titer) {
+    for (; titer != tlist.end(); ++titer)
+    {
       const NFFStore::Triangle &t = *titer;
       sglBegin(SGL_POLYGON);
       for (int i = 0; i < 3; i++)
@@ -983,7 +1013,8 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
     }
   }
 
-  if (nffstore.envMap.cols) {
+  if (nffstore.envMap.cols)
+  {
     sglEnvironmentMap(nffstore.envMap.width,
                       nffstore.envMap.height,
                       nffstore.envMap.cols);
@@ -1004,21 +1035,21 @@ float RayTraceScene(const char *scenename, unsigned int iter = 1)
   // note that the resolution stored in the nff file is ignored
   sglMatrixMode(SGL_PROJECTION);
   sglLoadIdentity();
-  sgluPerspective(nffstore.angle, (float)Width/Height, 1.0, 1800.0);
+  sgluPerspective(nffstore.angle, (float)Width / Height, 1.0, 1800.0);
 
   // modelview transformation
   sglMatrixMode(SGL_MODELVIEW);
   sglLoadIdentity();
   sgluLookAt(
-    nffstore.from.x,
-    nffstore.from.y,
-    nffstore.from.z,
-    nffstore.at.x,
-    nffstore.at.y,
-    nffstore.at.z,
-    nffstore.up.x,
-    nffstore.up.y,
-    nffstore.up.z);
+      nffstore.from.x,
+      nffstore.from.y,
+      nffstore.from.z,
+      nffstore.at.x,
+      nffstore.at.y,
+      nffstore.at.z,
+      nffstore.up.x,
+      nffstore.up.y,
+      nffstore.up.z);
 
   // compute a ray traced image and store it in the color buffer
   for (unsigned int i = 0; i < iter; i++)
@@ -1075,34 +1106,35 @@ void myReshape(int width, int height)
 void mySpecial(int key, int x, int y)
 {
   /// rotate and translate cubes in test 2C
-  switch (key) {
-    case GLUT_KEY_LEFT:
-      tx -= tstep;
-      break;
-    case GLUT_KEY_UP:
-      ty += tstep;
-      break;
-    case GLUT_KEY_RIGHT:
-      tx += tstep;
-      break;
-    case GLUT_KEY_DOWN:
-      ty -= tstep;
-      break;
-    case GLUT_KEY_PAGE_UP:
-      tz += tstep;
-      break;
-    case GLUT_KEY_PAGE_DOWN:
-      tz -= tstep;
-      break;
-    case 'r':
-      rot += rotstep;
-      break;
+  switch (key)
+  {
+  case GLUT_KEY_LEFT:
+    tx -= tstep;
+    break;
+  case GLUT_KEY_UP:
+    ty += tstep;
+    break;
+  case GLUT_KEY_RIGHT:
+    tx += tstep;
+    break;
+  case GLUT_KEY_DOWN:
+    ty -= tstep;
+    break;
+  case GLUT_KEY_PAGE_UP:
+    tz += tstep;
+    break;
+  case GLUT_KEY_PAGE_DOWN:
+    tz -= tstep;
+    break;
+  case 'r':
+    rot += rotstep;
+    break;
   }
 
   sglSetContext(_contexts[5]);
   sglClearColor(0, 0, 0, 1);
   sglClear(SGL_COLOR_BUFFER_BIT | SGL_DEPTH_BUFFER_BIT);
-  //DrawTestScene2C();
+  // DrawTestScene2C();
 
   glutPostRedisplay();
 }
@@ -1110,41 +1142,162 @@ void mySpecial(int key, int x, int y)
 /// Callback for processing keyboard input
 void myKeyboard(unsigned char key, int x, int y)
 {
-  switch (key) {
-    // application finishes upon pressing q
-    case 'r':
-      mySpecial(key, x, y);
-      break;
-    case 'q':
-    case 'Q':
-    case 27:
-      CleanUp();
-      exit(0);
-      break;
-    case '0':
-    case '1':
-    case '2':
-    case '3':
-    case '4':
-    case '5':
-    case '6':
-    case '7':
-    case '8':
-    case '9': {
-      sglSetContext(_contexts[key - '0']);
-      sglEErrorCode err = sglGetError();
-      if (err != SGL_NO_ERROR)
-        cerr << "Failed to switch context: " << sglGetErrorString(err) << endl;
-    }
-      glutPostRedisplay();
-      break;
+  switch (key)
+  {
+  // application finishes upon pressing q
+  case 'r':
+    mySpecial(key, x, y);
+    break;
+  case 'q':
+  case 'Q':
+  case 27:
+    CleanUp();
+    exit(0);
+    break;
+  case '0':
+  case '1':
+  case '2':
+  case '3':
+  case '4':
+  case '5':
+  case '6':
+  case '7':
+  case '8':
+  case '9':
+  {
+    sglSetContext(_contexts[key - '0']);
+    sglEErrorCode err = sglGetError();
+    if (err != SGL_NO_ERROR)
+      cerr << "Failed to switch context: " << sglGetErrorString(err) << endl;
+  }
+    glutPostRedisplay();
+    break;
   }
 }
 
 #endif
 
+void run_unit_tests()
+{
+  std::cout << "--- Running SGL Unit Tests ---" << std::endl
+            << std::endl;
+  const float epsilon = 0.0001f;
+  bool all_passed = true;
+
+  // Test Case 1: Identity Matrix Multiplication
+  {
+    Matrix identity = identityMatrix();
+
+    Vector vec = {1.0f, 2.0f, 3.0f, 1.0f};
+    Vector result = identity * vec;
+
+    if (result[0] != vec[0] || result[1] != vec[1] || result[2] != vec[2] || result[3] != vec[3])
+    {
+      std::cout << "❌ Test Case 1 Failed: Identity matrix multiplication did not return the original vector, instead got ("
+                << result[0] << " vs " << vec[0] << ", "
+                << result[1] << " vs " << vec[1] << ", "
+                << result[2] << " vs " << vec[2] << ", "
+                << result[3] << " vs " << vec[3] << ")" << std::endl;
+      all_passed = false;
+    }
+    else
+    {
+      std::cout << "✅ Test Case 1 Passed" << std::endl;
+    }
+  }
+
+  // Test Case 2: matrix * matrix
+  {
+    Matrix A, B, expected, expected_reverse;
+
+    A.data = {
+        1, 2, 3, 4,
+        5, 6, 7, 8,
+        9, 10, 11, 12,
+        13, 14, 15, 16};
+
+    /* !!!!!!!!!!!!!§
+      The A matrix is:
+      |  1  5  9 13 |
+      |  2  6 10 14 |
+      |  3  7 11 15 |
+      |  4  8 12 16 |
+    */
+
+    B.data = {
+        16, 15, 14, 13,
+        12, 11, 10, 9,
+        8, 7, 6, 5,
+        4, 3, 2, 1};
+    /* !!!!!!!!!!!!!§
+      The B matrix is:
+      | 16 12  8 4 |
+      | 15 11  7 3 |
+      | 14 10  6 2 |
+      | 13  9  5 1 |
+    */
+
+    // COLUMN MAJOR ORDERED
+    expected.data = {
+        386, 444, 502, 560,
+        274, 316, 358, 400,
+        162, 188, 214, 240,
+        50, 60, 70, 80};
+
+    // COLUMN-MAJOR ORDER for B * A
+    expected_reverse.data = {
+        80, 70, 60, 50,
+        240, 214, 188, 162,
+        400, 358, 316, 274,
+        560, 502, 444, 386};
+
+    Matrix result = A * B;
+    Matrix result_reverse = B * A;
+    bool passed = true;
+    for (int i = 0; i < 16; i++)
+    {
+      if (std::abs(result.data[i] - expected.data[i]) > epsilon)
+      {
+        passed = false;
+        std::cout << "Mismatch at index " << i << ": got " << result.data[i] << ", expected " << expected.data[i] << std::endl;
+      }
+    }
+
+    for (int i = 0; i < 16; i++)
+    {
+      if (std::abs(result_reverse.data[i] - expected_reverse.data[i]) > epsilon)
+      {
+        passed = false;
+        std::cout << "Mismatch at index " << i << ": got " << result_reverse.data[i] << ", expected " << expected_reverse.data[i] << std::endl;
+      }
+    }
+
+    if (!passed)
+    {
+      std::cout << "❌ Test Case 2 Failed: Matrix multiplication result incorrect." << std::endl;
+      all_passed = false;
+    }
+    else
+    {
+      std::cout << "✅ Test Case 2 Passed" << std::endl;
+    }
+  }
+
+  std::cout << std::endl;
+  if (all_passed)
+    std::cout << "🎉🎉🎉 All unit tests passed! 🎉🎉🎉" << std::endl;
+  else
+    std::cout << "❌❌❌ Some unit tests failed! ❌❌❌" << std::endl;
+
+  std::cout << "--- End of SGL Unit Tests ---" << std::endl;
+}
+
 int main(int argc, char **argv)
 {
+#if RUN_UNIT_TESTS
+  run_unit_tests();
+#endif
+
   runMultiplier = (argc > 1 ? atoi(argv[1]) : 1);
   resolutionDivisor = (argc > 2 ? atoi(argv[2]) : 1);
   Width /= resolutionDivisor;
@@ -1214,7 +1367,7 @@ int main(int argc, char **argv)
     sglSetContext(_contexts[0]);
     sglClearColor(0, 0, 0, 1);
     sglClear(SGL_COLOR_BUFFER_BIT);
-    for (unsigned int i = 0; i < (runMultiplier > 1 ? 1000*runMultiplier : 1); i++)
+    for (unsigned int i = 0; i < (runMultiplier > 1 ? 1000 * runMultiplier : 1); i++)
       DrawTestScene1A();
 
     double time = timer.RealTime();
@@ -1233,7 +1386,7 @@ int main(int argc, char **argv)
     sglSetContext(_contexts[1]);
     sglClearColor(0, 0, 0, 1);
     sglClear(SGL_COLOR_BUFFER_BIT);
-    for (unsigned int i = 0; i < (runMultiplier > 1 ? 1000*runMultiplier : 1); i++)
+    for (unsigned int i = 0; i < (runMultiplier > 1 ? 1000 * runMultiplier : 1); i++)
       DrawTestScene1B();
 
     double time = timer.RealTime();
@@ -1252,7 +1405,7 @@ int main(int argc, char **argv)
     sglSetContext(_contexts[2]);
     sglClearColor(0, 0, 0, 1);
     sglClear(SGL_COLOR_BUFFER_BIT);
-    for (unsigned int i = 0; i < (runMultiplier > 1 ? 1000*runMultiplier : 1); i++)
+    for (unsigned int i = 0; i < (runMultiplier > 1 ? 1000 * runMultiplier : 1); i++)
       DrawTestScene1C();
 
     double time = timer.RealTime();
@@ -1271,7 +1424,7 @@ int main(int argc, char **argv)
     sglSetContext(_contexts[3]);
     sglClearColor(0, 0, 0, 1);
     sglClear(SGL_COLOR_BUFFER_BIT);
-    for (unsigned int i = 0; i < (runMultiplier > 1 ? 150*runMultiplier : 1); i++)
+    for (unsigned int i = 0; i < (runMultiplier > 1 ? 150 * runMultiplier : 1); i++)
       DrawTestScene2A();
 
     double time = timer.RealTime();
@@ -1290,7 +1443,7 @@ int main(int argc, char **argv)
     sglSetContext(_contexts[4]);
     sglClearColor(0, 0, 0, 1);
     sglClear(SGL_COLOR_BUFFER_BIT);
-    for (unsigned int i = 0; i < (runMultiplier > 1 ? 15*runMultiplier : 1); i++)
+    for (unsigned int i = 0; i < (runMultiplier > 1 ? 15 * runMultiplier : 1); i++)
       DrawTestScene2B();
 
     double time = timer.RealTime();
@@ -1309,7 +1462,7 @@ int main(int argc, char **argv)
     sglSetContext(_contexts[5]);
     sglClearColor(0, 0, 0, 1);
     sglClear(SGL_COLOR_BUFFER_BIT | SGL_DEPTH_BUFFER_BIT);
-    for (unsigned int i = 0; i < (runMultiplier > 1 ? 15*runMultiplier : 1); i++)
+    for (unsigned int i = 0; i < (runMultiplier > 1 ? 15 * runMultiplier : 1); i++)
       DrawTestScene2C();
 
     double time = timer.RealTime();
@@ -1328,13 +1481,15 @@ int main(int argc, char **argv)
     const char *scenename = "cornell-spheres.nff";
 
     FILE *f = fopen(scenename, "rt");
-    if (!f) {
+    if (!f)
+    {
       cerr << "Could not open " << scenename << " for reading." << std::endl;
       return 2;
     }
 
     char errstring[4000];
-    if (ReadNFF(f, errstring, &nffstore) < 0) {
+    if (ReadNFF(f, errstring, &nffstore) < 0)
+    {
       cerr << "Error in NFF file " << scenename << ":\n"
            << errstring << std::endl;
       fclose(f);
@@ -1350,7 +1505,7 @@ int main(int argc, char **argv)
     sglSetContext(_contexts[0]);
     sglClearColor(0, 0, 0, 1);
     sglClear(SGL_COLOR_BUFFER_BIT | SGL_DEPTH_BUFFER_BIT);
-    for (unsigned int i = 0; i < (runMultiplier > 1 ? 15*runMultiplier : 1); i++)
+    for (unsigned int i = 0; i < (runMultiplier > 1 ? 15 * runMultiplier : 1); i++)
       DrawTestScene2D(nffstore);
 
     double time = timer.RealTime();
