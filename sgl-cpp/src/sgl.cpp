@@ -9,7 +9,6 @@
 
 #include "sgl.h"
 #include "sgl_math.h"
-#include <iostream>
 #include <vector>
 
 // struct Color

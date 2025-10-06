@@ -1,0 +1,15 @@
+{
+"version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug testapp_d",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/testapp_d",
+      "cwd": "${workspaceFolder}",
+      "stopOnEntry": false,
+      "args": [],
+      "runInTerminal": true
+    }
+  ]
+}
