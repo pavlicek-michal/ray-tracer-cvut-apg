@@ -9,6 +9,7 @@
 
 #include "sgl.h"
 #include "sgl_math.h"
+#include <cmath>
 #include <vector>
 
 // struct Color
@@ -419,7 +420,7 @@ void sglMatrixMode(sglEMatrixMode mode)
 
 void sglPushMatrix(void)
 {
-  auto ctx = _contexts[_currentContext];
+  auto &ctx = _contexts[_currentContext];
   if (ctx.currentMatrixMode == SGL_MODELVIEW)
   {
     auto top_matrix = ctx.modelViewStack.back();
@@ -434,7 +435,7 @@ void sglPushMatrix(void)
 
 void sglPopMatrix(void)
 {
-  auto ctx = _contexts[_currentContext];
+  auto &ctx = _contexts[_currentContext];
   if (ctx.currentMatrixMode == SGL_MODELVIEW)
   {
     if (ctx.modelViewStack.size() > 1)
@@ -488,7 +489,7 @@ void sglTranslate(float x, float y, float z)
   transformation[12] = x;
   transformation[13] = y;
   transformation[14] = z;
-  sglMultMatrix(transformation.data.data());
+  sglMultMatrix(transformation.getPointer());
 }
 
 void sglScale(float scalex, float scaley, float scalez)
@@ -497,10 +498,20 @@ void sglScale(float scalex, float scaley, float scalez)
   scale[0] = scalex;
   scale[5] = scaley;
   scale[10] = scalez;
-  sglMultMatrix(scale.data.data());
+  sglMultMatrix(scale.getPointer());
 }
 
-void sglRotate2D(float angle, float centerx, float centery) {}
+void sglRotate2D(float angle, float centerx, float centery) {
+  sglTranslate(centerx, centery, 0);
+  Matrix rotation = identityMatrix();
+  rotation[0] = cos(angle);
+  rotation[4] = -sin(angle);
+  rotation[1] = sin(angle);
+  rotation[5] = cos(angle);
+
+  sglMultMatrix(rotation.getPointer());
+  sglTranslate(-centerx, -centery, 0);
+}
 
 void sglRotateY(float angle) {}
 
@@ -522,7 +533,7 @@ void sglOrtho(float left, float right, float bottom, float top, float near, floa
   ortho[13] = -(top + bottom) / (top - bottom);
   ortho[14] = -(far + near) / (far - near);
 
-  sglMultMatrix(ortho.data.data());
+  sglMultMatrix(ortho.getPointer());
 }
 
 void sglFrustum(float left, float right, float bottom, float top, float near, float far) {}

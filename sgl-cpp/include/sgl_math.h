@@ -29,6 +29,11 @@ struct Matrix
 {
     std::array<float, 16> data = {0};
 
+    float* getPointer() {
+      return data.data();
+    }
+
+
     Matrix() {}
 
     float &operator[](int i)
