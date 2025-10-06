@@ -398,7 +398,87 @@ void sglVertex2f(float x, float y)
   drawingState.vertices.push_back({x, y, 0, 1});
 }
 
-void sglCircle(float x, float y, float z, float radius) {}
+void circle_bresenham(int sx, int sy, int radius)
+{
+  auto &ctx = _contexts[_currentContext];
+
+  // implementing the bresenham algo from APG lectures
+  int y = radius;
+  int x = 0;
+  int p = 3 - 2 * radius;
+  int fourX = 0;
+  int fourY = 4 * radius;
+
+  while (x <= y)
+  {
+    putPixel(sx + x, sy + y, ctx);
+    putPixel(sx + x, sy - y, ctx);
+    putPixel(sx - x, sy + y, ctx);
+    putPixel(sx - x, sy - y, ctx);
+    putPixel(sx + y, sy + x, ctx);
+    putPixel(sx + y, sy - x, ctx);
+    putPixel(sx - y, sy + x, ctx);
+    putPixel(sx - y, sy - x, ctx);
+
+    if (p > 0)
+    {
+      y = y - 1;
+      p = p - fourY + 4;
+      fourY = fourY - 4;
+    }
+    p = p + fourX + 6;
+    fourX = fourX + 4;
+    x = x + 1;
+  }
+}
+
+void sglCircle(float x, float y, float z, float radius)
+{
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  if (radius < 0.0f)
+  {
+    setErrCode(SGL_INVALID_VALUE);
+    return;
+  }
+
+  auto &ctx = _contexts[_currentContext];
+
+  // mvp transforming the center
+  Vector center = {x, y, z, 1};
+
+  auto modelview_m = ctx.modelViewStack.back();
+  auto proj_m = ctx.projectionStack.back();
+
+  auto mvp = proj_m * modelview_m;
+
+  auto transformed_center = mvp * center;
+  if (transformed_center.w != 0.0f)
+  {
+    transformed_center.x /= transformed_center.w;
+    transformed_center.y /= transformed_center.w;
+    transformed_center.z /= transformed_center.w;
+    transformed_center.w = 1.0f;
+  }
+
+  float final_cx = ctx.vpX + (transformed_center[0] + 1.0f) * 0.5f * ctx.vpWidth;
+  float final_cy = ctx.vpY + (transformed_center[1] + 1.0f) * 0.5f * ctx.vpHeight;
+
+  // now we need to find the determinant of the whole pipeline matrix as described in sgl.h
+  Matrix viewport_m = identityMatrix();
+  viewport_m[0] = ctx.vpWidth / 2.0f;
+  viewport_m[5] = ctx.vpHeight / 2.0f;
+
+  Matrix final_m = viewport_m * mvp;
+
+  float determinant = final_m[0] * final_m[5] - final_m[1] * final_m[4];
+  float scale_factor = std::sqrt(fabs(determinant));
+  float screen_radius = radius * scale_factor;
+  circle_bresenham(final_cx, final_cy, screen_radius);
+}
 
 void sglEllipse(float x, float y, float z, float a, float b) {}
 
@@ -501,7 +581,8 @@ void sglScale(float scalex, float scaley, float scalez)
   sglMultMatrix(scale.getPointer());
 }
 
-void sglRotate2D(float angle, float centerx, float centery) {
+void sglRotate2D(float angle, float centerx, float centery)
+{
   sglTranslate(centerx, centery, 0);
   Matrix rotation = identityMatrix();
   rotation[0] = cos(angle);
