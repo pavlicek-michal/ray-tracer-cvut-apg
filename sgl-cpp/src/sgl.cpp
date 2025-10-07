@@ -6,7 +6,7 @@
 // Author: Jaroslav Krivanek, Jiri Bittner, CTU Prague
 // Edited: Jakub Hendrich, Daniel Meister, CTU Prague
 //---------------------------------------------------------------------------
-
+#define _USE_MATH_DEFINES
 #include "sgl.h"
 #include "sgl_math.h"
 #include <cmath>
@@ -342,6 +342,7 @@ void rasterize(SGLContext &ctx, std::vector<Vector> &vertices)
                ctx);
     }
   }
+
 }
 
 std::vector<Vector> mvp(SGLContext &ctx)
@@ -370,6 +371,23 @@ std::vector<Vector> mvp(SGLContext &ctx)
   }
 
   return transformed_vertices;
+}
+
+static Vector applyMVPtoVertex(Vector v) {
+    SGLContext& ctx = _contexts[_currentContext];
+    Matrix mvpMatrix = ctx.projectionStack.back() * ctx.modelViewStack.back();
+    v = mvpMatrix * v;
+
+    if (v[3] != 0) {
+        v[0] /= v[3];
+        v[1] /= v[3];
+        v[2] /= v[3];
+    }
+
+    v[0] = ctx.vpX + (v[0] + 1.0f) * 0.5f * ctx.vpWidth;
+    v[1] = ctx.vpY + (v[1] + 1.0f) * 0.5f * ctx.vpHeight;
+
+    return v;
 }
 
 // sglEnd should:
@@ -480,9 +498,51 @@ void sglCircle(float x, float y, float z, float radius)
   circle_bresenham(final_cx, final_cy, screen_radius);
 }
 
-void sglEllipse(float x, float y, float z, float a, float b) {}
+void sglEllipse(float x, float y, float z, float a, float b) {
+    if (_currentContext < 0) { setErrCode(SGL_INVALID_OPERATION); return; }
+    if (a <= 0.0f || b <= 0.0f) { setErrCode(SGL_INVALID_VALUE); return; }
 
-void sglArc(float x, float y, float z, float radius, float from, float to) {}
+    auto& ctx = _contexts[_currentContext];
+    static constexpr int N = 40;
+    float step = 2 * M_PI / N;
+
+    Vector previous = { x + a * cos(0), y + b * sin(0),z,1};
+    Vector mvp_current, mvp_previous = applyMVPtoVertex(previous);
+    
+
+    for (int i = 1; i <= N; ++i) {
+        float theta = i * step;
+        mvp_current = applyMVPtoVertex({ x + a * cos(theta ), y + b * sin(theta), z, 1 });
+        drawLine(mvp_previous.x, mvp_previous.y, (int)mvp_current.x, (int)mvp_current.y, ctx);
+        mvp_previous = mvp_current;
+    }
+
+}
+
+
+void sglArc(float x, float y, float z, float radius, float from, float to) {
+    if (_currentContext < 0) { setErrCode(SGL_INVALID_OPERATION); return; }
+    if (radius <= 0.0f) { setErrCode(SGL_INVALID_VALUE); return; }
+
+    auto& ctx = _contexts[_currentContext];
+    int N = std::max(2, (int)(40 * fabs(to - from) / (2 * M_PI)));
+    float step = (to - from) / (float)N;
+
+    Vector previous = { x + radius * cos(from), y + radius * sin(from), z, 1 };
+    Vector mvp_current, mvp_previous = applyMVPtoVertex(previous);
+
+    for (int i = 1; i <= N; i++) {
+        float theta = from + i * step;
+
+        mvp_current = applyMVPtoVertex({ x + radius * cos(theta), y + radius * sin(theta), z, 1 });
+
+        drawLine((int)mvp_previous.x, (int)mvp_previous.y,
+            (int)mvp_current.x, (int)mvp_current.y, ctx);
+
+        mvp_previous = mvp_current;
+    }
+}
+
 
 //---------------------------------------------------------------------------
 // Transform functions
