@@ -1186,7 +1186,7 @@ void run_unit_tests()
 
   // Test Case 1: Identity Matrix Multiplication
   {
-    Matrix identity = identityMatrix();
+    Matrix identity = IDENTITY;
 
     Vector vec = {1.0f, 2.0f, 3.0f, 1.0f};
     Vector result = identity * vec;

@@ -3,22 +3,29 @@
 #include "sgl_state.h"
 
 
-void putPixel(int x, int y, SGLContext &ctx) {
-  if (x >= 0 && x < ctx.width && y >= 0 && y < ctx.height) {
+void putPixel(SGLContext &ctx, int x, int y) {
     int idx = pixelIndex(x, y, ctx.width);
     ctx.colorBuffer[idx] = sgl_state.currentColor[0];
     ctx.colorBuffer[idx + 1] = sgl_state.currentColor[1];
     ctx.colorBuffer[idx + 2] = sgl_state.currentColor[2];
-  }
 }
 
-void drawLine(int x0, int y0, int x1, int y1, SGLContext &ctx) {
+
+void putPixelUnsafe(SGLContext &ctx, const int x, const int y) noexcept {
+  int idx = (y * ctx.width + x) * 3;
+  float* buf = ctx.colorBuffer.data() + idx;
+  buf[0] = sgl_state.currentColor[0];
+  buf[1] = sgl_state.currentColor[1];
+  buf[2] = sgl_state.currentColor[2];
+}
+
+void drawLine(SGLContext &ctx, int x0, int y0, int x1, int y1) {
   int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
   int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
   int err = dx + dy, e2;
 
   while (true) {
-    putPixel(x0, y0, ctx);
+    putPixelUnsafe(ctx, x0, y0);
     if (x0 == x1 && y0 == y1)
       break;
     e2 = 2 * err;

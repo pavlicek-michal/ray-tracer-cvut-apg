@@ -8,17 +8,17 @@
 //---------------------------------------------------------------------------
 #define _USE_MATH_DEFINES
 #include "sgl.h"
-#include "sgl_math.h"
-#include "sgl_state.h"
 #include "sgl_context.h"
 #include "sgl_draw.h"
-#include "sgl_transform.h"
+#include "sgl_math.h"
 #include "sgl_rasterizer.h"
+#include "sgl_state.h"
+#include "sgl_transform.h"
 #include <cmath>
 #include <vector>
 
-//creating global state
-SGLState sgl_state; 
+// creating global state
+SGLState sgl_state;
 static std::vector<SGLContext> _contexts; // list of all contexts
 static int _currentContext = -1;
 
@@ -82,8 +82,8 @@ int sglCreateContext(int width, int height) {
   ctx.height = height;
   ctx.colorBuffer.resize(width * height * 3);
   ctx.clearColor = {0, 0, 0};
-  ctx.modelViewStack.push_back(identityMatrix());
-  ctx.projectionStack.push_back(identityMatrix());
+  ctx.modelViewStack.push_back(IDENTITY);
+  ctx.projectionStack.push_back(IDENTITY);
 
   _contexts.push_back(std::move(ctx));
   return (int)_contexts.size() - 1;
@@ -140,7 +140,7 @@ void sglBegin(sglEElementType mode) {
   if (_currentContext < 0)
     return;
   sgl_state.vertices.clear();
-  // TODO: a simpler check
+  sgl_state.vertices.reserve(128);
   switch (mode) {
   case SGL_LINES:
   case SGL_POINTS:
@@ -204,14 +204,14 @@ void circle_bresenham(int sx, int sy, int radius) {
   int fourY = 4 * radius;
 
   while (x <= y) {
-    putPixel(sx + x, sy + y, ctx);
-    putPixel(sx + x, sy - y, ctx);
-    putPixel(sx - x, sy + y, ctx);
-    putPixel(sx - x, sy - y, ctx);
-    putPixel(sx + y, sy + x, ctx);
-    putPixel(sx + y, sy - x, ctx);
-    putPixel(sx - y, sy + x, ctx);
-    putPixel(sx - y, sy - x, ctx);
+    putPixel(ctx, sx + x, sy + y);
+    putPixel(ctx, sx + x, sy - y);
+    putPixel(ctx, sx - x, sy + y);
+    putPixel(ctx, sx - x, sy - y);
+    putPixel(ctx, sx + y, sy + x);
+    putPixel(ctx, sx + y, sy - x);
+    putPixel(ctx, sx - y, sy + x);
+    putPixel(ctx, sx - y, sy - x);
 
     if (p > 0) {
       y = y - 1;
@@ -236,11 +236,12 @@ void sglCircle(float x, float y, float z, float radius) {
   auto &ctx = _contexts[_currentContext];
 
   // mvp transforming the center
-  Vector center = applyMVPtoVertex(ctx, {x, y, z, 1});
+  Vector center = {x, y, z, 1};
+  applyMVPtoVertex(ctx, center);
 
   // now we need to find the determinant of the whole pipeline matrix as
   // described in sgl.h
-  Matrix viewport_m = identityMatrix();
+  Matrix viewport_m = IDENTITY;
   viewport_m[0] = ctx.vpWidth / 2.0f;
   viewport_m[5] = ctx.vpHeight / 2.0f;
 
@@ -266,27 +267,30 @@ void sglEllipse(float x, float y, float z, float a, float b) {
   int N = 40;
   float step = 2 * M_PI / N;
 
-  Vector previous;
-
   std::vector<Vector> vertices;
   vertices.reserve(N + 1);
 
+  float cosStep = cosf(step);
+  float sinStep = sinf(step);
+  float cx = 1, cy = 0;
+
   for (int i = 0; i <= N; ++i) {
-    float theta = i * step;
-    vertices.push_back({x + a * cosf(theta), y + b * sinf(theta), z, 1});
+    vertices.push_back({x + a * cx, y + b * cy, z, 1});
+    float new_cx = cx * cosStep - cy * sinStep;
+    cy = cx * sinStep + cy * cosStep;
+    cx = new_cx;
   }
+  
   applyMVPtoVertices(ctx, vertices);
-  bool first = true;
-  for (auto &v : vertices) {
-    if (first) {
-      first = false;
-      previous = v;
-      continue;
-    }
-    drawLine(previous.x, previous.y, v.x, v.y, ctx);
+
+  Vector &previous = vertices.front();
+  for (size_t i = 1; i < vertices.size(); ++i) {
+    auto &v = vertices[i];
+    drawLine(ctx, previous.x, previous.y, v.x, v.y);
     previous = v;
   }
 }
+
 
 void sglArc(float x, float y, float z, float radius, float from, float to) {
   if (_currentContext < 0) {
@@ -302,29 +306,34 @@ void sglArc(float x, float y, float z, float radius, float from, float to) {
   int N = std::max(2, (int)(40 * fabsf(to - from) / (2.0f * M_PI)));
   float step = (to - from) / (float)N;
 
+  float cosStep = cosf(step);
+  float sinStep = sinf(step);
+
+  float cx = cosf(from);
+  float cy = sinf(from);
+
   std::vector<Vector> vertices;
   vertices.reserve(N + 1);
 
   for (int i = 0; i <= N; ++i) {
-    float theta = from + i * step;
-    vertices.push_back(
-        {x + radius * cosf(theta), y + radius * sinf(theta), z, 1.0f});
+    vertices.push_back({x + radius * cx, y + radius * cy, z, 1.0f});
+
+    float new_cx = cx * cosStep - cy * sinStep;
+    cy = cx * sinStep + cy * cosStep;
+    cx = new_cx;
   }
 
   applyMVPtoVertices(ctx, vertices);
 
-  bool first = true;
-  Vector previous;
-  for (auto &v : vertices) {
-    if (first) {
-      previous = v;
-      first = false;
-      continue;
-    }
-    drawLine(previous.x, previous.y, v.x, v.y, ctx);
-    previous = v;
+  // Draw the connected line segments
+  Vector prev = vertices.front();
+  for (size_t i = 1; i < vertices.size(); ++i) {
+    const auto &v = vertices[i];
+    drawLine(ctx, prev.x, prev.y, v.x, v.y);
+    prev = v;
   }
 }
+
 
 //---------------------------------------------------------------------------
 // Transform functions
@@ -368,9 +377,9 @@ void sglLoadIdentity(void) {
     return;
   SGLContext &ctx = _contexts[_currentContext];
   if (ctx.currentMatrixMode == SGL_MODELVIEW) {
-    ctx.modelViewStack.push_back(identityMatrix());
+    ctx.modelViewStack.push_back(IDENTITY);
   } else if (ctx.currentMatrixMode == SGL_PROJECTION) {
-    ctx.projectionStack.push_back(identityMatrix());
+    ctx.projectionStack.push_back(IDENTITY);
   }
 }
 
@@ -390,7 +399,7 @@ void sglMultMatrix(const float *m) {
 }
 
 void sglTranslate(float x, float y, float z) {
-  Matrix transformation = identityMatrix();
+  Matrix transformation = IDENTITY;
   transformation[12] = x;
   transformation[13] = y;
   transformation[14] = z;
@@ -398,7 +407,7 @@ void sglTranslate(float x, float y, float z) {
 }
 
 void sglScale(float scalex, float scaley, float scalez) {
-  Matrix scale = identityMatrix();
+  Matrix scale = IDENTITY;
   scale[0] = scalex;
   scale[5] = scaley;
   scale[10] = scalez;
@@ -407,7 +416,7 @@ void sglScale(float scalex, float scaley, float scalez) {
 
 void sglRotate2D(float angle, float centerx, float centery) {
   sglTranslate(centerx, centery, 0);
-  Matrix rotation = identityMatrix();
+  Matrix rotation = IDENTITY;
   rotation[0] = cos(angle);
   rotation[4] = -sin(angle);
   rotation[1] = sin(angle);
@@ -427,6 +436,8 @@ void sglOrtho(float left, float right, float bottom, float top, float near,
     ( 0           0     -2/(f-n)   -(f+n)/(f-n) )
     ( 0           0        0             1      )
   */
+  SGLContext &ctx = _contexts[_currentContext];
+
   Matrix ortho;
   ortho[0] = 2 / (right - left);
   ortho[5] = 2 / (top - bottom);
@@ -436,6 +447,8 @@ void sglOrtho(float left, float right, float bottom, float top, float near,
   ortho[12] = -(right + left) / (right - left);
   ortho[13] = -(top + bottom) / (top - bottom);
   ortho[14] = -(far + near) / (far - near);
+
+  ctx.isOrtho = true;
 
   sglMultMatrix(ortho.getPointer());
 }

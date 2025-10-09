@@ -12,57 +12,43 @@
 // ===== sgl_math.h =====
 #include <array>
 
-struct Vector
-{
-    // allows accessing data either like
-    // v[0] or v.x
-    union
-    {
-        std::array<float, 4> data = {0};
-        struct
-        {
-            float x, y, z, w;
-        };
+struct Vector {
+  // allows accessing data either like
+  // v[0] or v.x
+  union {
+    std::array<float, 4> data = {0};
+    struct {
+      float x, y, z, w;
     };
+  };
 
-    float &operator[](int i)
-    {
-        return data[i];
-    }
+  float &operator[](int i) { return data[i]; }
 
-    const float &operator[](int i) const
-    {
-        return data[i];
-    }
+  const float &operator[](int i) const { return data[i]; }
 };
 
-struct Matrix
-{
-    std::array<float, 16> data = {0};
+struct Matrix {
+  std::array<float, 16> data = {0};
 
-    float* getPointer() {
-      return data.data();
-    }
+  float *getPointer() { return data.data(); }
 
+  const float *getPointer() const { return data.data(); }
 
-    Matrix() {}
+  Matrix() {}
 
-    float &operator[](int i)
-    {
-        return data[i];
-    }
+  float &operator[](int i) { return data[i]; }
 
-    const float &operator[](int i) const
-    {
-        return data[i];
-    }
+  const float &operator[](int i) const { return data[i]; }
 };
 
 Vector operator*(const Matrix &m, const Vector &v);
 Matrix operator*(const Matrix &m1, const Matrix &m2);
 
-Matrix identityMatrix();
-
+static const Matrix IDENTITY = [] {
+  Matrix m;
+  m.data = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  return m;
+}();
 
 
 // ===== sgl_state.h =====
@@ -103,9 +89,13 @@ struct SGLContext {
 
   // flags
   bool depthTest;
+  bool isOrtho{};
 
   Matrix getMVPMatrix() {
-    return projectionStack.back() * modelViewStack.back();
+    Matrix &p = projectionStack.back();
+    Matrix &mv = modelViewStack.back();
+
+    return p * mv;
   }
 };
 
@@ -113,8 +103,8 @@ struct SGLContext {
 // ===== sgl_draw.h =====
 
 
-void putPixel(int x, int y, SGLContext &ctx);
-void drawLine(int x0, int y0, int x1, int y1, SGLContext &ctx);
+void putPixel(SGLContext &ctx, int x, int y) ;
+void drawLine(SGLContext &ctx, int x0, int y0, int x1, int y1 );
 
 inline int pixelIndex(int x, int y, int width) { return (y * width + x) * 3; }
 
@@ -138,9 +128,9 @@ void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices);
 
 // ===== sgl_transform.h =====
 
-void applyMVPtoVertices(SGLContext &ctx, std::vector<Vector> &vertices);
-void toNDC(SGLContext &ctx, Vector &v);
-Vector applyMVPtoVertex(SGLContext &ctx, Vector v);
+void applyMVPtoVertices(const SGLContext &ctx, std::vector<Vector> &vertices);
+void toNDC(const SGLContext &ctx, Vector &v);
+void applyMVPtoVertex(const SGLContext &ctx, Vector &v);
 
 
 // ===== sgl_math.cpp =====
@@ -172,14 +162,6 @@ Matrix operator*(const Matrix &m1, const Matrix &m2) {
   return result;
 }
 
-Matrix identityMatrix() {
-  Matrix m;
-  m.data = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-  return m;
-}
-
-
-
 
 
 
@@ -198,27 +180,27 @@ void points(SGLContext &ctx, const std::vector<Vector> &vertices) {
         int cy = (int)v.y;
         for (int y = cy - offset; y <= cy + offset; ++y)
             for (int x = cx - offset; x <= cx + offset; ++x)
-                putPixel(x, y, ctx);
+                putPixel(ctx, x, y);
     }
 }
 
 void lines(SGLContext &ctx, const std::vector<Vector> &vertices) {
     for (size_t i = 0; i + 1 < vertices.size(); i += 2)
-        drawLine((int)vertices[i].x, (int)vertices[i].y,
-                 (int)vertices[i + 1].x, (int)vertices[i + 1].y, ctx);
+        drawLine(ctx, (int)vertices[i].x, (int)vertices[i].y,
+                 (int)vertices[i + 1].x, (int)vertices[i + 1].y);
 }
 
 void lineStrip(SGLContext &ctx, const std::vector<Vector> &vertices) {
     for (size_t i = 0; i + 1 < vertices.size(); ++i)
-        drawLine((int)vertices[i].x, (int)vertices[i].y,
-                 (int)vertices[i + 1].x, (int)vertices[i + 1].y, ctx);
+        drawLine(ctx, (int)vertices[i].x, (int)vertices[i].y,
+                 (int)vertices[i + 1].x, (int)vertices[i + 1].y);
 }
 
 void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices) {
     for (size_t i = 0; i < vertices.size(); ++i)
-        drawLine((int)vertices[i].x, (int)vertices[i].y,
+        drawLine(ctx, (int)vertices[i].x, (int)vertices[i].y,
                  (int)vertices[(i + 1) % vertices.size()].x,
-                 (int)vertices[(i + 1) % vertices.size()].y, ctx);
+                 (int)vertices[(i + 1) % vertices.size()].y);
 }
 
 } 
@@ -226,67 +208,121 @@ void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices) {
 
 // ===== sgl_transform.cpp =====
 
-void toNDC(SGLContext &ctx, Vector &v) {
-  v[0] = ctx.vpX + (v[0] + 1.0f) * 0.5f * ctx.vpWidth;
-  v[1] = ctx.vpY + (v[1] + 1.0f) * 0.5f * ctx.vpHeight;
+void toNDC(const SGLContext &ctx, Vector &v) {
+  v.x = ctx.vpX + (v.x + 1.0f) * 0.5f * ctx.vpWidth;
+  v.y = ctx.vpY + (v.y + 1.0f) * 0.5f * ctx.vpHeight;
 }
 
+void orthoProjection(const SGLContext &ctx,
+                     std::vector<Vector> &vertices,
+                     const Matrix &mvpMatrix) {
 
-void applyMVPtoVertices(SGLContext &ctx, std::vector<Vector> &vertices) {
-  Matrix mvpMatrix = ctx.projectionStack.back() * ctx.modelViewStack.back();
+  const float *a = mvpMatrix.getPointer();
+  const float sx = ctx.vpX;
+  const float sy = ctx.vpY;
+  const float sw = ctx.vpWidth * 0.5f;
+  const float sh = ctx.vpHeight * 0.5f;
 
-  // ModelView and Projection Transform
   for (auto &v : vertices) {
-    v = mvpMatrix * v;
+    float x = v.x, y = v.y, z = v.z, w = v.w;
 
-    if (v[3] > 0 && v[3] != 1) {
-      v[0] /= v[3];
-      v[1] /= v[3];
-      v[2] /= v[3];
-      v[3] = 1;
-    }
-    toNDC(ctx, v);
+    v.x = a[0]  * x + a[4]  * y + a[8]  * z + a[12] * w;
+    v.y = a[1]  * x + a[5]  * y + a[9]  * z + a[13] * w;
+    v.z = a[2]  * x + a[6]  * y + a[10] * z + a[14] * w;
+    v.w = a[3]  * x + a[7]  * y + a[11] * z + a[15] * w;
+
+    v.x = sx + (v.x + 1.0f) * sw;
+    v.y = sy + (v.y + 1.0f) * sh;
   }
 }
-Vector applyMVPtoVertex(SGLContext &ctx, Vector v) {
-  Matrix mvpMatrix = ctx.projectionStack.back() * ctx.modelViewStack.back();
+
+
+void perspectiveProjection(const SGLContext &ctx,
+                            std::vector<Vector> &vertices,
+                            const Matrix &mvpMatrix) {
+
+  const float *a = mvpMatrix.getPointer();
+  const float sx = ctx.vpX;
+  const float sy = ctx.vpY;
+  const float sw = ctx.vpWidth * 0.5f;
+  const float sh = ctx.vpHeight * 0.5f;
+
+  for (auto &v : vertices) {
+    float x = v.x, y = v.y, z = v.z, w = v.w;
+
+    v.x = a[0]  * x + a[4]  * y + a[8]  * z + a[12] * w;
+    v.y = a[1]  * x + a[5]  * y + a[9]  * z + a[13] * w;
+    v.z = a[2]  * x + a[6]  * y + a[10] * z + a[14] * w;
+    v.w = a[3]  * x + a[7]  * y + a[11] * z + a[15] * w;
+
+    if (v.w > 0 && v.w != 1.0f) {
+      float invW = 1.0f / v.w;
+      v.x *= invW;
+      v.y *= invW;
+      v.z *= invW;
+      v.w = 1.0f;
+    }
+
+    v.x = sx + (v.x + 1.0f) * sw;
+    v.y = sy + (v.y + 1.0f) * sh;
+  }
+}
+
+
+void applyMVPtoVertices(const SGLContext &ctx, std::vector<Vector> &vertices) {
+  const Matrix &p = ctx.projectionStack.back();
+  const Matrix &mv = ctx.modelViewStack.back();
+  const Matrix mvpMatrix = p * mv;
+
+  if (ctx.isOrtho)
+    orthoProjection(ctx, vertices, mvpMatrix);
+  else
+    perspectiveProjection(ctx, vertices, mvpMatrix);
+}
+
+void applyMVPtoVertex(const SGLContext &ctx, Vector &v) {
+  const Matrix &p = ctx.projectionStack.back();
+  const Matrix &mv = ctx.modelViewStack.back();
+  const Matrix mvpMatrix = p * mv;
   v = mvpMatrix * v;
 
-  if (v[3] > 0 && v[3] != 1) {
-    v[0] /= v[3];
-    v[1] /= v[3];
-    v[2] /= v[3];
-    v[3] = 1;
+  if (v.w > 0 && v.w != 1) {
+    v.x /= v.w;
+    v.y /= v.w;
+    v.z /= v.w;
+    v.w = 1;
   }
 
   toNDC(ctx, v);
-
-  return v;
 }
-
-
-
 
 
 // ===== sgl_draw.cpp =====
 
 
-void putPixel(int x, int y, SGLContext &ctx) {
-  if (x >= 0 && x < ctx.width && y >= 0 && y < ctx.height) {
+void putPixel(SGLContext &ctx, int x, int y) {
     int idx = pixelIndex(x, y, ctx.width);
     ctx.colorBuffer[idx] = sgl_state.currentColor[0];
     ctx.colorBuffer[idx + 1] = sgl_state.currentColor[1];
     ctx.colorBuffer[idx + 2] = sgl_state.currentColor[2];
-  }
 }
 
-void drawLine(int x0, int y0, int x1, int y1, SGLContext &ctx) {
+
+void putPixelUnsafe(SGLContext &ctx, const int x, const int y) noexcept {
+  int idx = (y * ctx.width + x) * 3;
+  float* buf = ctx.colorBuffer.data() + idx;
+  buf[0] = sgl_state.currentColor[0];
+  buf[1] = sgl_state.currentColor[1];
+  buf[2] = sgl_state.currentColor[2];
+}
+
+void drawLine(SGLContext &ctx, int x0, int y0, int x1, int y1) {
   int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
   int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
   int err = dx + dy, e2;
 
   while (true) {
-    putPixel(x0, y0, ctx);
+    putPixelUnsafe(ctx, x0, y0);
     if (x0 == x1 && y0 == y1)
       break;
     e2 = 2 * err;
@@ -319,8 +355,8 @@ void drawLine(int x0, int y0, int x1, int y1, SGLContext &ctx) {
 #include <cmath>
 #include <vector>
 
-//creating global state
-SGLState sgl_state; 
+// creating global state
+SGLState sgl_state;
 static std::vector<SGLContext> _contexts; // list of all contexts
 static int _currentContext = -1;
 
@@ -384,8 +420,8 @@ int sglCreateContext(int width, int height) {
   ctx.height = height;
   ctx.colorBuffer.resize(width * height * 3);
   ctx.clearColor = {0, 0, 0};
-  ctx.modelViewStack.push_back(identityMatrix());
-  ctx.projectionStack.push_back(identityMatrix());
+  ctx.modelViewStack.push_back(IDENTITY);
+  ctx.projectionStack.push_back(IDENTITY);
 
   _contexts.push_back(std::move(ctx));
   return (int)_contexts.size() - 1;
@@ -442,7 +478,7 @@ void sglBegin(sglEElementType mode) {
   if (_currentContext < 0)
     return;
   sgl_state.vertices.clear();
-  // TODO: a simpler check
+  sgl_state.vertices.reserve(128);
   switch (mode) {
   case SGL_LINES:
   case SGL_POINTS:
@@ -506,14 +542,14 @@ void circle_bresenham(int sx, int sy, int radius) {
   int fourY = 4 * radius;
 
   while (x <= y) {
-    putPixel(sx + x, sy + y, ctx);
-    putPixel(sx + x, sy - y, ctx);
-    putPixel(sx - x, sy + y, ctx);
-    putPixel(sx - x, sy - y, ctx);
-    putPixel(sx + y, sy + x, ctx);
-    putPixel(sx + y, sy - x, ctx);
-    putPixel(sx - y, sy + x, ctx);
-    putPixel(sx - y, sy - x, ctx);
+    putPixel(ctx, sx + x, sy + y);
+    putPixel(ctx, sx + x, sy - y);
+    putPixel(ctx, sx - x, sy + y);
+    putPixel(ctx, sx - x, sy - y);
+    putPixel(ctx, sx + y, sy + x);
+    putPixel(ctx, sx + y, sy - x);
+    putPixel(ctx, sx - y, sy + x);
+    putPixel(ctx, sx - y, sy - x);
 
     if (p > 0) {
       y = y - 1;
@@ -538,11 +574,12 @@ void sglCircle(float x, float y, float z, float radius) {
   auto &ctx = _contexts[_currentContext];
 
   // mvp transforming the center
-  Vector center = applyMVPtoVertex(ctx, {x, y, z, 1});
+  Vector center = {x, y, z, 1};
+  applyMVPtoVertex(ctx, center);
 
   // now we need to find the determinant of the whole pipeline matrix as
   // described in sgl.h
-  Matrix viewport_m = identityMatrix();
+  Matrix viewport_m = IDENTITY;
   viewport_m[0] = ctx.vpWidth / 2.0f;
   viewport_m[5] = ctx.vpHeight / 2.0f;
 
@@ -568,27 +605,30 @@ void sglEllipse(float x, float y, float z, float a, float b) {
   int N = 40;
   float step = 2 * M_PI / N;
 
-  Vector previous;
-
   std::vector<Vector> vertices;
   vertices.reserve(N + 1);
 
+  float cosStep = cosf(step);
+  float sinStep = sinf(step);
+  float cx = 1, cy = 0;
+
   for (int i = 0; i <= N; ++i) {
-    float theta = i * step;
-    vertices.push_back({x + a * cosf(theta), y + b * sinf(theta), z, 1});
+    vertices.push_back({x + a * cx, y + b * cy, z, 1});
+    float new_cx = cx * cosStep - cy * sinStep;
+    cy = cx * sinStep + cy * cosStep;
+    cx = new_cx;
   }
+  
   applyMVPtoVertices(ctx, vertices);
-  bool first = true;
-  for (auto &v : vertices) {
-    if (first) {
-      first = false;
-      previous = v;
-      continue;
-    }
-    drawLine(previous.x, previous.y, v.x, v.y, ctx);
+
+  Vector &previous = vertices.front();
+  for (size_t i = 1; i < vertices.size(); ++i) {
+    auto &v = vertices[i];
+    drawLine(ctx, previous.x, previous.y, v.x, v.y);
     previous = v;
   }
 }
+
 
 void sglArc(float x, float y, float z, float radius, float from, float to) {
   if (_currentContext < 0) {
@@ -604,29 +644,34 @@ void sglArc(float x, float y, float z, float radius, float from, float to) {
   int N = std::max(2, (int)(40 * fabsf(to - from) / (2.0f * M_PI)));
   float step = (to - from) / (float)N;
 
+  float cosStep = cosf(step);
+  float sinStep = sinf(step);
+
+  float cx = cosf(from);
+  float cy = sinf(from);
+
   std::vector<Vector> vertices;
   vertices.reserve(N + 1);
 
   for (int i = 0; i <= N; ++i) {
-    float theta = from + i * step;
-    vertices.push_back(
-        {x + radius * cosf(theta), y + radius * sinf(theta), z, 1.0f});
+    vertices.push_back({x + radius * cx, y + radius * cy, z, 1.0f});
+
+    float new_cx = cx * cosStep - cy * sinStep;
+    cy = cx * sinStep + cy * cosStep;
+    cx = new_cx;
   }
 
   applyMVPtoVertices(ctx, vertices);
 
-  bool first = true;
-  Vector previous;
-  for (auto &v : vertices) {
-    if (first) {
-      previous = v;
-      first = false;
-      continue;
-    }
-    drawLine(previous.x, previous.y, v.x, v.y, ctx);
-    previous = v;
+  // Draw the connected line segments
+  Vector prev = vertices.front();
+  for (size_t i = 1; i < vertices.size(); ++i) {
+    const auto &v = vertices[i];
+    drawLine(ctx, prev.x, prev.y, v.x, v.y);
+    prev = v;
   }
 }
+
 
 //---------------------------------------------------------------------------
 // Transform functions
@@ -670,9 +715,9 @@ void sglLoadIdentity(void) {
     return;
   SGLContext &ctx = _contexts[_currentContext];
   if (ctx.currentMatrixMode == SGL_MODELVIEW) {
-    ctx.modelViewStack.push_back(identityMatrix());
+    ctx.modelViewStack.push_back(IDENTITY);
   } else if (ctx.currentMatrixMode == SGL_PROJECTION) {
-    ctx.projectionStack.push_back(identityMatrix());
+    ctx.projectionStack.push_back(IDENTITY);
   }
 }
 
@@ -692,7 +737,7 @@ void sglMultMatrix(const float *m) {
 }
 
 void sglTranslate(float x, float y, float z) {
-  Matrix transformation = identityMatrix();
+  Matrix transformation = IDENTITY;
   transformation[12] = x;
   transformation[13] = y;
   transformation[14] = z;
@@ -700,7 +745,7 @@ void sglTranslate(float x, float y, float z) {
 }
 
 void sglScale(float scalex, float scaley, float scalez) {
-  Matrix scale = identityMatrix();
+  Matrix scale = IDENTITY;
   scale[0] = scalex;
   scale[5] = scaley;
   scale[10] = scalez;
@@ -709,7 +754,7 @@ void sglScale(float scalex, float scaley, float scalez) {
 
 void sglRotate2D(float angle, float centerx, float centery) {
   sglTranslate(centerx, centery, 0);
-  Matrix rotation = identityMatrix();
+  Matrix rotation = IDENTITY;
   rotation[0] = cos(angle);
   rotation[4] = -sin(angle);
   rotation[1] = sin(angle);
@@ -729,6 +774,8 @@ void sglOrtho(float left, float right, float bottom, float top, float near,
     ( 0           0     -2/(f-n)   -(f+n)/(f-n) )
     ( 0           0        0             1      )
   */
+  SGLContext &ctx = _contexts[_currentContext];
+
   Matrix ortho;
   ortho[0] = 2 / (right - left);
   ortho[5] = 2 / (top - bottom);
@@ -738,6 +785,8 @@ void sglOrtho(float left, float right, float bottom, float top, float near,
   ortho[12] = -(right + left) / (right - left);
   ortho[13] = -(top + bottom) / (top - bottom);
   ortho[14] = -(far + near) / (far - near);
+
+  ctx.isOrtho = true;
 
   sglMultMatrix(ortho.getPointer());
 }

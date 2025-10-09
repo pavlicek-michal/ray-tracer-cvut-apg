@@ -21,8 +21,12 @@ struct SGLContext {
 
   // flags
   bool depthTest;
+  bool isOrtho{};
 
   Matrix getMVPMatrix() {
-    return projectionStack.back() * modelViewStack.back();
+    Matrix &p = projectionStack.back();
+    Matrix &mv = modelViewStack.back();
+
+    return p * mv;
   }
 };
