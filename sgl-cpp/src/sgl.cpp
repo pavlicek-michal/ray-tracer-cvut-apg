@@ -8,54 +8,19 @@
 //---------------------------------------------------------------------------
 #define _USE_MATH_DEFINES
 #include "sgl.h"
-#include "rasterizer.h"
-#include "sgl_context.h"
 #include "sgl_math.h"
 #include "sgl_state.h"
+#include "sgl_context.h"
 #include "sgl_draw.h"
+#include "sgl_transform.h"
+#include "sgl_rasterizer.h"
 #include <cmath>
 #include <vector>
 
-inline int pixelIndex(int x, int y, int width) { return (y * width + x) * 3; }
-
+//creating global state
+SGLState sgl_state; 
 static std::vector<SGLContext> _contexts; // list of all contexts
 static int _currentContext = -1;
-
-Matrix identityMatrix() {
-  Matrix m;
-  m.data = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-  return m;
-}
-
-void putPixel(int x, int y, SGLContext &ctx) {
-  if (x >= 0 && x < ctx.width && y >= 0 && y < ctx.height) {
-    int idx = pixelIndex(x, y, ctx.width);
-    ctx.colorBuffer[idx] = sgl_state.currentColor[0];
-    ctx.colorBuffer[idx + 1] = sgl_state.currentColor[1];
-    ctx.colorBuffer[idx + 2] = sgl_state.currentColor[2];
-  }
-}
-
-void drawLine(int x0, int y0, int x1, int y1, SGLContext &ctx) {
-  int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-  int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-  int err = dx + dy, e2;
-
-  while (true) {
-    putPixel(x0, y0, ctx);
-    if (x0 == x1 && y0 == y1)
-      break;
-    e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
-    }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
-}
 
 /// Current error code.
 static sglEErrorCode _libStatus = SGL_NO_ERROR;
@@ -202,16 +167,16 @@ void sglEnd(void) {
 
   switch (sgl_state.type) {
   case SGL_POINTS:
-    Rasterizer::points(ctx, sgl_state.vertices);
+    SGLRasterizer::points(ctx, sgl_state.vertices);
     break;
   case SGL_LINES:
-    Rasterizer::lines(ctx, sgl_state.vertices);
+    SGLRasterizer::lines(ctx, sgl_state.vertices);
     break;
   case SGL_LINE_STRIP:
-    Rasterizer::lineStrip(ctx, sgl_state.vertices);
+    SGLRasterizer::lineStrip(ctx, sgl_state.vertices);
     break;
   case SGL_LINE_LOOP:
-    Rasterizer::lineLoop(ctx, sgl_state.vertices);
+    SGLRasterizer::lineLoop(ctx, sgl_state.vertices);
     break;
   default:
     setErrCode(SGL_INVALID_ENUM);
@@ -493,7 +458,6 @@ void sglViewport(int x, int y, int width, int height) {
 //---------------------------------------------------------------------------
 
 void sglColor3f(float r, float g, float b) {
-  if (_currentContext < 0) return;
   sgl_state.currentColor = {r, g, b};
 }
 

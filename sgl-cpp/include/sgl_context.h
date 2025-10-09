@@ -1,8 +1,9 @@
 #pragma once
 
 #include <sgl.h>
-#include <sgl_math.h>
 #include <vector>
+#include <sgl_math.h>
+
 
 struct SGLContext {
   int width;

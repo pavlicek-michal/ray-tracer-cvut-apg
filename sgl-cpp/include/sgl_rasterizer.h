@@ -1,11 +1,11 @@
 
 
 #pragma once
-#include "sgl_context.h"
 #include "sgl_math.h"
+#include "sgl_context.h"
 #include <vector>
 
-namespace Rasterizer {
+namespace SGLRasterizer {
 
 void points(SGLContext &ctx, const std::vector<Vector> &vertices);
 void lines(SGLContext &ctx, const std::vector<Vector> &vertices);

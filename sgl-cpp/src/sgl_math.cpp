@@ -1,4 +1,5 @@
 #include <sgl_math.h>
+#include <sgl_context.h>
 
 Vector operator*(const Matrix &m, const Vector &v) {
   Vector result;
@@ -26,5 +27,14 @@ Matrix operator*(const Matrix &m1, const Matrix &m2) {
   }
   return result;
 }
+
+Matrix identityMatrix() {
+  Matrix m;
+  m.data = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  return m;
+}
+
+
+
 
 

@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cmath>
+#include <sgl.h>
 #include <vector>
 
 #include <sgl.h>
@@ -63,22 +64,28 @@ Matrix operator*(const Matrix &m1, const Matrix &m2);
 Matrix identityMatrix();
 
 
+
 // ===== sgl_state.h =====
 
-
+#include <sgl.h>
 #include <vector>
 
-static struct {
-  sglEElementType type = SGL_POINTS; // current primitive type
-  std::vector<Vector> vertices;      // collected vertices (x,y,z,w)
-  std::array<float, 3> currentColor = {0, 0, 0};
+struct SGLState {
+  sglEElementType type = SGL_POINTS;
+  std::vector<Vector> vertices;
+  std::array<float, 3> currentColor = {255, 255, 255};
   int pointSize = 1;
-} sgl_state;
+};
+
+extern SGLState sgl_state;  // Declaration only
+
 
 
 // ===== sgl_context.h =====
 
+#include <sgl.h>
 #include <vector>
+
 
 struct SGLContext {
   int width;
@@ -109,55 +116,16 @@ struct SGLContext {
 void putPixel(int x, int y, SGLContext &ctx);
 void drawLine(int x0, int y0, int x1, int y1, SGLContext &ctx);
 
-
-static void toNDC(Vector &v, SGLContext &ctx) {
-  v[0] = ctx.vpX + (v[0] + 1.0f) * 0.5f * ctx.vpWidth;
-  v[1] = ctx.vpY + (v[1] + 1.0f) * 0.5f * ctx.vpHeight;
-}
-
-
-static void applyMVPtoVertices(SGLContext &ctx, std::vector<Vector> &vertices) {
-  Matrix mvpMatrix = ctx.projectionStack.back() * ctx.modelViewStack.back();
-
-  // ModelView and Projection Transform
-  for (auto &v : vertices) {
-    v = mvpMatrix * v;
-
-    if (v[3] > 0 && v[3] != 1) {
-      v[0] /= v[3];
-      v[1] /= v[3];
-      v[2] /= v[3];
-      v[3] = 1;
-    }
-    toNDC(v, ctx);
-  }
-}
-static Vector applyMVPtoVertex(SGLContext &ctx, Vector v) {
-  Matrix mvpMatrix = ctx.projectionStack.back() * ctx.modelViewStack.back();
-  v = mvpMatrix * v;
-
-  if (v[3] > 0 && v[3] != 1) {
-    v[0] /= v[3];
-    v[1] /= v[3];
-    v[2] /= v[3];
-    v[3] = 1;
-  }
-
-  toNDC(v, ctx);
-
-  return v;
-}
+inline int pixelIndex(int x, int y, int width) { return (y * width + x) * 3; }
 
 
 
-
-
-// ===== rasterizer.h =====
+// ===== sgl_rasterizer.h =====
 
 
 #include <vector>
 
-namespace Rasterizer {
+namespace SGLRasterizer {
 
 void points(SGLContext &ctx, const std::vector<Vector> &vertices);
 void lines(SGLContext &ctx, const std::vector<Vector> &vertices);
@@ -166,6 +134,13 @@ void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices);
 
 } 
 
+
+
+// ===== sgl_transform.h =====
+
+void applyMVPtoVertices(SGLContext &ctx, std::vector<Vector> &vertices);
+void toNDC(SGLContext &ctx, Vector &v);
+Vector applyMVPtoVertex(SGLContext &ctx, Vector v);
 
 
 // ===== sgl_math.cpp =====
@@ -197,13 +172,22 @@ Matrix operator*(const Matrix &m1, const Matrix &m2) {
   return result;
 }
 
+Matrix identityMatrix() {
+  Matrix m;
+  m.data = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
+  return m;
+}
 
 
 
-// ===== rasterizer.cpp =====
 
 
-namespace Rasterizer {
+
+
+// ===== sgl_rasterizer.cpp =====
+
+
+namespace SGLRasterizer {
 
 void points(SGLContext &ctx, const std::vector<Vector> &vertices) {
     int size = std::max(1, (int)sgl_state.pointSize);
@@ -240,29 +224,52 @@ void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices) {
 } 
 
 
-// ===== sgl.cpp =====
-//---------------------------------------------------------------------------
-// sgl.cpp
-// Empty implementation of the SGL (Simple Graphics Library)
-// Date:  2016/10/24
-// Author: Jaroslav Sloup
-// Author: Jaroslav Krivanek, Jiri Bittner, CTU Prague
-// Edited: Jakub Hendrich, Daniel Meister, CTU Prague
-//---------------------------------------------------------------------------
-#define _USE_MATH_DEFINES
-#include <cmath>
-#include <vector>
+// ===== sgl_transform.cpp =====
 
-inline int pixelIndex(int x, int y, int width) { return (y * width + x) * 3; }
-
-static std::vector<SGLContext> _contexts; // list of all contexts
-static int _currentContext = -1;
-
-Matrix identityMatrix() {
-  Matrix m;
-  m.data = {1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
-  return m;
+void toNDC(SGLContext &ctx, Vector &v) {
+  v[0] = ctx.vpX + (v[0] + 1.0f) * 0.5f * ctx.vpWidth;
+  v[1] = ctx.vpY + (v[1] + 1.0f) * 0.5f * ctx.vpHeight;
 }
+
+
+void applyMVPtoVertices(SGLContext &ctx, std::vector<Vector> &vertices) {
+  Matrix mvpMatrix = ctx.projectionStack.back() * ctx.modelViewStack.back();
+
+  // ModelView and Projection Transform
+  for (auto &v : vertices) {
+    v = mvpMatrix * v;
+
+    if (v[3] > 0 && v[3] != 1) {
+      v[0] /= v[3];
+      v[1] /= v[3];
+      v[2] /= v[3];
+      v[3] = 1;
+    }
+    toNDC(ctx, v);
+  }
+}
+Vector applyMVPtoVertex(SGLContext &ctx, Vector v) {
+  Matrix mvpMatrix = ctx.projectionStack.back() * ctx.modelViewStack.back();
+  v = mvpMatrix * v;
+
+  if (v[3] > 0 && v[3] != 1) {
+    v[0] /= v[3];
+    v[1] /= v[3];
+    v[2] /= v[3];
+    v[3] = 1;
+  }
+
+  toNDC(ctx, v);
+
+  return v;
+}
+
+
+
+
+
+// ===== sgl_draw.cpp =====
+
 
 void putPixel(int x, int y, SGLContext &ctx) {
   if (x >= 0 && x < ctx.width && y >= 0 && y < ctx.height) {
@@ -293,6 +300,29 @@ void drawLine(int x0, int y0, int x1, int y1, SGLContext &ctx) {
     }
   }
 }
+
+
+
+
+
+// ===== sgl.cpp =====
+//---------------------------------------------------------------------------
+// sgl.cpp
+// Empty implementation of the SGL (Simple Graphics Library)
+// Date:  2016/10/24
+// Author: Jaroslav Sloup
+// Author: Jaroslav Krivanek, Jiri Bittner, CTU Prague
+// Edited: Jakub Hendrich, Daniel Meister, CTU Prague
+//---------------------------------------------------------------------------
+#define _USE_MATH_DEFINES
+#include "sgl.h"
+#include <cmath>
+#include <vector>
+
+//creating global state
+SGLState sgl_state; 
+static std::vector<SGLContext> _contexts; // list of all contexts
+static int _currentContext = -1;
 
 /// Current error code.
 static sglEErrorCode _libStatus = SGL_NO_ERROR;
@@ -439,16 +469,16 @@ void sglEnd(void) {
 
   switch (sgl_state.type) {
   case SGL_POINTS:
-    Rasterizer::points(ctx, sgl_state.vertices);
+    SGLRasterizer::points(ctx, sgl_state.vertices);
     break;
   case SGL_LINES:
-    Rasterizer::lines(ctx, sgl_state.vertices);
+    SGLRasterizer::lines(ctx, sgl_state.vertices);
     break;
   case SGL_LINE_STRIP:
-    Rasterizer::lineStrip(ctx, sgl_state.vertices);
+    SGLRasterizer::lineStrip(ctx, sgl_state.vertices);
     break;
   case SGL_LINE_LOOP:
-    Rasterizer::lineLoop(ctx, sgl_state.vertices);
+    SGLRasterizer::lineLoop(ctx, sgl_state.vertices);
     break;
   default:
     setErrCode(SGL_INVALID_ENUM);
@@ -730,7 +760,6 @@ void sglViewport(int x, int y, int width, int height) {
 //---------------------------------------------------------------------------
 
 void sglColor3f(float r, float g, float b) {
-  if (_currentContext < 0) return;
   sgl_state.currentColor = {r, g, b};
 }
 

@@ -15,21 +15,25 @@ ORDER = [
     "sgl_state.h",
     "sgl_context.h",
     "sgl_draw.h",
-    "rasterizer.h",
+    "sgl_rasterizer.h",
+    "sgl_transform.h",
     # "sgl.h",
     "sgl_math.cpp",
-    "rasterizer.cpp",
-    "sgl.cpp",
+    "sgl_rasterizer.cpp",
+    "sgl_transform.cpp",
+    "sgl_draw.cpp",
+    "sgl.cpp"
 ]
 
 # local header names to strip (with or without quotes/angle brackets)
 LOCAL_HEADERS = [
-    "sgl.h",
+    # "sgl.h",
     "sgl_math.h",
     "sgl_state.h",
     "sgl_context.h",
     "sgl_draw.h",
-    "rasterizer.h",
+    "sgl_rasterizer.h",
+    "sgl_transform.h"
 ]
 
 

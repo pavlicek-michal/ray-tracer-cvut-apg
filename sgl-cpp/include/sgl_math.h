@@ -51,3 +51,4 @@ Vector operator*(const Matrix &m, const Vector &v);
 Matrix operator*(const Matrix &m1, const Matrix &m2);
 
 Matrix identityMatrix();
+

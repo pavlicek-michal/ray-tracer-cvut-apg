@@ -1,9 +1,9 @@
 
-#include "rasterizer.h"
+#include "sgl_rasterizer.h"
 #include "sgl_state.h" 
 #include "sgl_draw.h"  
 
-namespace Rasterizer {
+namespace SGLRasterizer {
 
 void points(SGLContext &ctx, const std::vector<Vector> &vertices) {
     int size = std::max(1, (int)sgl_state.pointSize);
