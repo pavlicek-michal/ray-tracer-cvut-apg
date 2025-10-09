@@ -1,0 +1,40 @@
+
+#include "rasterizer.h"
+#include "sgl_state.h" 
+#include "sgl_draw.h"  
+
+namespace Rasterizer {
+
+void points(SGLContext &ctx, const std::vector<Vector> &vertices) {
+    int size = std::max(1, (int)sgl_state.pointSize);
+    int offset = size / 2;
+
+    for (const auto &v : vertices) {
+        int cx = (int)v.x;
+        int cy = (int)v.y;
+        for (int y = cy - offset; y <= cy + offset; ++y)
+            for (int x = cx - offset; x <= cx + offset; ++x)
+                putPixel(x, y, ctx);
+    }
+}
+
+void lines(SGLContext &ctx, const std::vector<Vector> &vertices) {
+    for (size_t i = 0; i + 1 < vertices.size(); i += 2)
+        drawLine((int)vertices[i].x, (int)vertices[i].y,
+                 (int)vertices[i + 1].x, (int)vertices[i + 1].y, ctx);
+}
+
+void lineStrip(SGLContext &ctx, const std::vector<Vector> &vertices) {
+    for (size_t i = 0; i + 1 < vertices.size(); ++i)
+        drawLine((int)vertices[i].x, (int)vertices[i].y,
+                 (int)vertices[i + 1].x, (int)vertices[i + 1].y, ctx);
+}
+
+void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices) {
+    for (size_t i = 0; i < vertices.size(); ++i)
+        drawLine((int)vertices[i].x, (int)vertices[i].y,
+                 (int)vertices[(i + 1) % vertices.size()].x,
+                 (int)vertices[(i + 1) % vertices.size()].y, ctx);
+}
+
+} 

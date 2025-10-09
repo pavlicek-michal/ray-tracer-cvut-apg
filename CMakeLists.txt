@@ -29,7 +29,7 @@ if (APPLE)
 endif (APPLE)
 
 # Do not use GUI by default.
-add_definitions(-DUSE_GUI=1)
+add_definitions(-DUSE_GUI=0)
 
 set(HDR
   hdrloader.h
