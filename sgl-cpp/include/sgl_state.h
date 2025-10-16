@@ -4,6 +4,9 @@
 #include <sgl_math.h>
 #include <vector>
 
+//---------------------------------------------------------------------------
+// Internal state representation
+//---------------------------------------------------------------------------
 struct SGLState
 {
   sglEElementType type = SGL_POINTS;
@@ -15,4 +18,7 @@ struct SGLState
 
 extern SGLState sgl_state; // Declaration only
 
+/**
+  Sets the internal error code variable that gets returned by sglGetError().
+ */
 static inline void setErrCode(sglEErrorCode c);
