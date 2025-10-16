@@ -4,8 +4,11 @@
 #include <vector>
 #include <sgl_math.h>
 
+const int MAX_CONTEXTS = 32;
+const int MAX_STACK_DEPTH = 32;
 
-struct SGLContext {
+struct SGLContext
+{
   int width;
   int height;
   std::vector<float> colorBuffer; // RGB floats
@@ -23,7 +26,8 @@ struct SGLContext {
   bool depthTest;
   bool isOrtho{};
 
-  Matrix getMVPMatrix() {
+  Matrix getMVPMatrix()
+  {
     Matrix &p = projectionStack.back();
     Matrix &mv = modelViewStack.back();
 

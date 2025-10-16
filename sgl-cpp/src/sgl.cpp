@@ -1,10 +1,12 @@
 //---------------------------------------------------------------------------
-// sgl.cpp
-// Empty implementation of the SGL (Simple Graphics Library)
-// Date:  2016/10/24
-// Author: Jaroslav Sloup
-// Author: Jaroslav Krivanek, Jiri Bittner, CTU Prague
-// Edited: Jakub Hendrich, Daniel Meister, CTU Prague
+// @file sgl.cpp
+// @brief Implementation of HWI for the course APG @ CVUT FEL
+// @authors
+//     Samuel Manik (maniksam@student.cvut.cz)
+//     Michal Pavlíček (pavlim63@student.cvut.cz)
+// @date 2025-10-16
+// This file contains the internal state and function logic for the SGL API
+// defined in sgl.h.
 //---------------------------------------------------------------------------
 #define _USE_MATH_DEFINES
 #include "sgl.h"
@@ -17,7 +19,9 @@
 #include <cmath>
 #include <vector>
 
-// creating global state
+// ---------------------------------------------------------------------------
+// Internal state
+// ---------------------------------------------------------------------------
 SGLState sgl_state;
 static std::vector<SGLContext> _contexts; // list of all contexts
 static int _currentContext = -1;
@@ -25,15 +29,19 @@ static int _currentContext = -1;
 /// Current error code.
 static sglEErrorCode _libStatus = SGL_NO_ERROR;
 
-static inline void setErrCode(sglEErrorCode c) {
-  if (_libStatus == SGL_NO_ERROR)
-    _libStatus = c;
+//---------------------------------------------------------------------------
+// setErrCode()
+//---------------------------------------------------------------------------
+static inline void setErrCode(sglEErrorCode c)
+{
+  _libStatus = c;
 }
 
 //---------------------------------------------------------------------------
 // sglGetError()
 //---------------------------------------------------------------------------
-sglEErrorCode sglGetError(void) {
+sglEErrorCode sglGetError(void)
+{
   sglEErrorCode ret = _libStatus;
   _libStatus = SGL_NO_ERROR;
   return ret;
@@ -42,8 +50,9 @@ sglEErrorCode sglGetError(void) {
 //---------------------------------------------------------------------------
 // sglGetErrorString()
 //---------------------------------------------------------------------------
-const char *sglGetErrorString(sglEErrorCode error) {
-  static const char *errStrigTable[] = {
+const char *sglGetErrorString(sglEErrorCode error)
+{
+  static const char *errStringTable[] = {
       "Operation succeeded",
       "Invalid argument(s) to a call",
       "Invalid enumeration argument(s) to a call",
@@ -57,56 +66,114 @@ const char *sglGetErrorString(sglEErrorCode error) {
   if ((int)error < (int)SGL_NO_ERROR || (int)error > (int)SGL_OUT_OF_MEMORY)
     return "Invalid value passed to sglGetErrorString()";
 
-  return errStrigTable[(int)error];
+  return errStringTable[(int)error];
 }
 
 //---------------------------------------------------------------------------
 // Initialization functions
 //---------------------------------------------------------------------------
 
-void sglInit(void) {
-  _libStatus = SGL_NO_ERROR;
+void sglInit(void)
+{
+  setErrCode(SGL_NO_ERROR);
   _contexts.clear();
   _currentContext = -1;
+  sgl_state = SGLState();
 }
 
-void sglFinish(void) {
+void sglFinish(void)
+{
   _contexts.clear();
   _contexts.shrink_to_fit();
   _currentContext = -1;
 }
 
-int sglCreateContext(int width, int height) {
-  SGLContext ctx;
-  ctx.width = width;
-  ctx.height = height;
-  ctx.colorBuffer.resize(width * height * 3);
-  ctx.clearColor = {0, 0, 0};
-  ctx.modelViewStack.push_back(IDENTITY);
-  ctx.projectionStack.push_back(IDENTITY);
+int sglCreateContext(int width, int height)
+{
+  // Checks whether maximum number of contexts was reached (default 32)
+  if (_contexts.size() >= MAX_CONTEXTS)
+  {
+    setErrCode(SGL_OUT_OF_RESOURCES);
+    return -1;
+  }
 
-  _contexts.push_back(std::move(ctx));
-  return (int)_contexts.size() - 1;
-}
+  if (width <= 0 || height <= 0)
+  {
+    setErrCode(SGL_INVALID_VALUE);
+    return -1;
+  }
 
-void sglDestroyContext(int id) {
-  if (id >= 0 && id < (int)_contexts.size()) {
-    // mark as destroyed (simple version)
-    if (_currentContext == id)
-      _currentContext = -1;
+  try
+  {
+    SGLContext ctx = SGLContext();
+    ctx.width = width;
+    ctx.height = height;
+
+    ctx.colorBuffer.resize(width * height * 3);
+    ctx.clearColor = {0, 0, 0};
+    ctx.modelViewStack.push_back(IDENTITY);
+    ctx.projectionStack.push_back(IDENTITY);
+
+    _contexts.push_back(std::move(ctx));
+    return (int)_contexts.size() - 1;
+  }
+  catch (const std::bad_alloc &)
+  {
+    setErrCode(SGL_OUT_OF_MEMORY);
+    return -1;
+  }
+  catch (const std::length_error &)
+  {
+    setErrCode(SGL_OUT_OF_MEMORY);
+    return -1;
   }
 }
 
-void sglSetContext(int id) {
-  if (id >= 0 && id < (int)_contexts.size())
-    _currentContext = id;
-  else
+void sglDestroyContext(int id)
+{
+  // such context does not exist
+  if (id < 0 || id >= (int)_contexts.size())
+  {
     setErrCode(SGL_INVALID_VALUE);
+    return;
+  }
+
+  // context is currently in use
+  if (_currentContext == id)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
+  _contexts.erase(_contexts.begin() + id);
 }
 
-int sglGetContext(void) { return _currentContext; }
+void sglSetContext(int id)
+{
+  // such context does not exist
+  if (id < 0 || id >= (int)_contexts.size())
+  {
+    setErrCode(SGL_INVALID_VALUE);
+    return;
+  }
 
-float *sglGetColorBufferPointer() {
+  _currentContext = id;
+}
+
+int sglGetContext(void)
+{
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return -1;
+  }
+
+  return _currentContext;
+}
+
+float *sglGetColorBufferPointer()
+{
   if (_currentContext < 0)
     return nullptr;
   return _contexts[_currentContext].colorBuffer.data();
@@ -116,19 +183,53 @@ float *sglGetColorBufferPointer() {
 // Drawing functions
 //---------------------------------------------------------------------------
 
-void sglClearColor(float r, float g, float b, float a) {
+void sglClearColor(float r, float g, float b, float a)
+{
+  // no context has been allocated yet
   if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
     return;
+  }
+  // sglClearColor called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   _contexts[_currentContext].clearColor = {r, g, b};
 }
 
-void sglClear(unsigned what) {
-  if (_currentContext < 0)
+void sglClear(unsigned what)
+{
+  const unsigned VALID_BITS = SGL_COLOR_BUFFER_BIT | SGL_DEPTH_BUFFER_BIT;
+
+  // invalid bits in the bitmask
+  if (what & ~VALID_BITS)
+  {
+    setErrCode(SGL_INVALID_VALUE);
     return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // sglClear called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   SGLContext &ctx = _contexts[_currentContext];
 
-  if (what & SGL_COLOR_BUFFER_BIT) {
-    for (int i = 0; i < (int)ctx.colorBuffer.size() / 3; i++) {
+  if (what & SGL_COLOR_BUFFER_BIT)
+  {
+    for (int i = 0; i < (int)ctx.colorBuffer.size() / 3; i++)
+    {
       ctx.colorBuffer[i * 3] = ctx.clearColor[0];
       ctx.colorBuffer[i * 3 + 1] = ctx.clearColor[1];
       ctx.colorBuffer[i * 3 + 2] = ctx.clearColor[2];
@@ -136,36 +237,60 @@ void sglClear(unsigned what) {
   }
 }
 
-void sglBegin(sglEElementType mode) {
-  if (_currentContext < 0)
+void sglBegin(sglEElementType mode)
+{
+  // invalid mode
+  if (mode <= 0 || mode >= SGL_LAST_ELEMENT_TYPE)
+  {
+    setErrCode(SGL_INVALID_ENUM);
     return;
+  }
+  // sglBegin called within another sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   sgl_state.vertices.clear();
   sgl_state.vertices.reserve(128);
-  switch (mode) {
-  case SGL_LINES:
-  case SGL_POINTS:
-  case SGL_LINE_STRIP:
-  case SGL_LINE_LOOP:
-    sgl_state.type = mode;
-    break;
-  default:
-    setErrCode(SGL_INVALID_ENUM);
-  }
+
+  // useful for checking whether sglClear is being called between sglBegin/sglEnd
+  sgl_state.isDrawing = true;
+  sgl_state.type = mode;
 }
 
 // sglEnd should:
 //  * apply MVP matrices to all vertices
 //  * rasterize using transformed vertices
 //  * clear the buffer
-
-void sglEnd(void) {
-  if (_currentContext < 0)
+void sglEnd(void)
+{
+  // sglEnd called without a corresponding sglBegin
+  if (!sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
     return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   SGLContext &ctx = _contexts[_currentContext];
 
   applyMVPtoVertices(ctx, sgl_state.vertices);
 
-  switch (sgl_state.type) {
+  switch (sgl_state.type)
+  {
   case SGL_POINTS:
     SGLRasterizer::points(ctx, sgl_state.vertices);
     break;
@@ -183,17 +308,24 @@ void sglEnd(void) {
   }
 
   sgl_state.vertices.clear();
+  sgl_state.isDrawing = false;
 }
 
 void sglVertex4f(float x, float y, float z, float w) {}
 
 void sglVertex3f(float x, float y, float z) {}
 
-void sglVertex2f(float x, float y) {
+void sglVertex2f(float x, float y)
+{
   sgl_state.vertices.push_back({x, y, 0, 1});
 }
 
-void circle_bresenham(int sx, int sy, int radius) {
+/// @brief Draws a circle using Bresenham's circle algorithm
+/// @param sx center x
+/// @param sy center y
+/// @param radius circle radius
+void circle_bresenham(int sx, int sy, int radius)
+{
   auto &ctx = _contexts[_currentContext];
 
   // implementing the bresenham algo from APG lectures
@@ -203,7 +335,9 @@ void circle_bresenham(int sx, int sy, int radius) {
   int fourX = 0;
   int fourY = 4 * radius;
 
-  while (x <= y) {
+  while (x <= y)
+  {
+    // using 8-way symmetry
     putPixel(ctx, sx + x, sy + y);
     putPixel(ctx, sx + x, sy - y);
     putPixel(ctx, sx - x, sy + y);
@@ -213,7 +347,8 @@ void circle_bresenham(int sx, int sy, int radius) {
     putPixel(ctx, sx - y, sy + x);
     putPixel(ctx, sx - y, sy - x);
 
-    if (p > 0) {
+    if (p > 0)
+    {
       y = y - 1;
       p = p - fourY + 4;
       fourY = fourY - 4;
@@ -223,13 +358,25 @@ void circle_bresenham(int sx, int sy, int radius) {
     x = x + 1;
   }
 }
-void sglCircle(float x, float y, float z, float radius) {
-  if (_currentContext < 0) {
+
+void sglCircle(float x, float y, float z, float radius)
+{
+  // negative radius
+  if (radius < 0.0f)
+  {
+    setErrCode(SGL_INVALID_VALUE);
+    return;
+  }
+  // called within sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
     setErrCode(SGL_INVALID_OPERATION);
     return;
   }
-  if (radius < 0.0f) {
-    setErrCode(SGL_INVALID_VALUE);
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
     return;
   }
 
@@ -250,16 +397,23 @@ void sglCircle(float x, float y, float z, float radius) {
   float determinant = final_m[0] * final_m[5] - final_m[1] * final_m[4];
   float scale_factor = std::sqrt(fabs(determinant));
   float screen_radius = radius * scale_factor;
+
+  // center in screen coordinates
   circle_bresenham(center.x, center.y, screen_radius);
 }
 
-void sglEllipse(float x, float y, float z, float a, float b) {
-  if (_currentContext < 0) {
-    setErrCode(SGL_INVALID_OPERATION);
+void sglEllipse(float x, float y, float z, float a, float b)
+{
+  // negative semiaxis
+  if (a <= 0.0f || b <= 0.0f)
+  {
+    setErrCode(SGL_INVALID_VALUE);
     return;
   }
-  if (a <= 0.0f || b <= 0.0f) {
-    setErrCode(SGL_INVALID_VALUE);
+  // called within sglBegin/sglEnd
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
     return;
   }
 
@@ -274,31 +428,43 @@ void sglEllipse(float x, float y, float z, float a, float b) {
   float sinStep = sinf(step);
   float cx = 1, cy = 0;
 
-  for (int i = 0; i <= N; ++i) {
+  for (int i = 0; i <= N; ++i)
+  {
     vertices.push_back({x + a * cx, y + b * cy, z, 1});
     float new_cx = cx * cosStep - cy * sinStep;
     cy = cx * sinStep + cy * cosStep;
     cx = new_cx;
   }
-  
+
   applyMVPtoVertices(ctx, vertices);
 
   Vector &previous = vertices.front();
-  for (size_t i = 1; i < vertices.size(); ++i) {
+  for (size_t i = 1; i < vertices.size(); ++i)
+  {
     auto &v = vertices[i];
     drawLine(ctx, previous.x, previous.y, v.x, v.y);
     previous = v;
   }
 }
 
-
-void sglArc(float x, float y, float z, float radius, float from, float to) {
-  if (_currentContext < 0) {
+void sglArc(float x, float y, float z, float radius, float from, float to)
+{
+  // negative radius
+  if (radius <= 0.0f)
+  {
+    setErrCode(SGL_INVALID_VALUE);
+    return;
+  }
+  // no called within sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
     setErrCode(SGL_INVALID_OPERATION);
     return;
   }
-  if (radius <= 0.0f) {
-    setErrCode(SGL_INVALID_VALUE);
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
     return;
   }
 
@@ -315,7 +481,8 @@ void sglArc(float x, float y, float z, float radius, float from, float to) {
   std::vector<Vector> vertices;
   vertices.reserve(N + 1);
 
-  for (int i = 0; i <= N; ++i) {
+  for (int i = 0; i <= N; ++i)
+  {
     vertices.push_back({x + radius * cx, y + radius * cy, z, 1.0f});
 
     float new_cx = cx * cosStep - cy * sinStep;
@@ -327,67 +494,160 @@ void sglArc(float x, float y, float z, float radius, float from, float to) {
 
   // Draw the connected line segments
   Vector prev = vertices.front();
-  for (size_t i = 1; i < vertices.size(); ++i) {
+  for (size_t i = 1; i < vertices.size(); ++i)
+  {
     const auto &v = vertices[i];
     drawLine(ctx, prev.x, prev.y, v.x, v.y);
     prev = v;
   }
 }
 
-
 //---------------------------------------------------------------------------
 // Transform functions
 //---------------------------------------------------------------------------
 
-void sglMatrixMode(sglEMatrixMode mode) {
-  if (_currentContext < 0)
-    return;
-  if (mode == SGL_MODELVIEW || mode == SGL_PROJECTION)
-    _contexts[_currentContext].currentMatrixMode = mode;
-  else
+void sglMatrixMode(sglEMatrixMode mode)
+{
+  // invalid mode
+  if (!(mode == SGL_MODELVIEW || mode == SGL_PROJECTION))
+  {
     setErrCode(SGL_INVALID_ENUM);
+    return;
+  }
+  // sglMatrixMode called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  _contexts[_currentContext].currentMatrixMode = mode;
 }
 
-void sglPushMatrix(void) {
+void sglPushMatrix(void)
+{
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   auto &ctx = _contexts[_currentContext];
-  if (ctx.currentMatrixMode == SGL_MODELVIEW) {
+  if (ctx.currentMatrixMode == SGL_MODELVIEW)
+  {
+    if (ctx.modelViewStack.size() >= MAX_STACK_DEPTH)
+    {
+      setErrCode(SGL_STACK_OVERFLOW);
+      return;
+    }
+
     auto top_matrix = ctx.modelViewStack.back();
     ctx.modelViewStack.push_back(top_matrix);
-  } else {
+  }
+  else
+  {
+    if (ctx.projectionStack.size() >= MAX_STACK_DEPTH)
+    {
+      setErrCode(SGL_STACK_OVERFLOW);
+      return;
+    }
+
     auto top_matrix = ctx.projectionStack.back();
     ctx.projectionStack.push_back(top_matrix);
   }
 }
 
-void sglPopMatrix(void) {
+void sglPopMatrix(void)
+{
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   auto &ctx = _contexts[_currentContext];
-  if (ctx.currentMatrixMode == SGL_MODELVIEW) {
-    if (ctx.modelViewStack.size() > 1) {
-      ctx.modelViewStack.pop_back();
+  if (ctx.currentMatrixMode == SGL_MODELVIEW)
+  {
+    if (ctx.modelViewStack.size() <= 1)
+    {
+      setErrCode(SGL_STACK_UNDERFLOW);
+      return;
     }
-  } else {
-    if (ctx.projectionStack.size() > 1) {
-      ctx.projectionStack.pop_back();
+    ctx.modelViewStack.pop_back();
+  }
+  else
+  {
+    if (ctx.projectionStack.size() <= 1)
+    {
+      setErrCode(SGL_STACK_UNDERFLOW);
+      return;
     }
+    ctx.projectionStack.pop_back();
   }
 }
 
-void sglLoadIdentity(void) {
-  if (_currentContext < 0)
+void sglLoadIdentity(void)
+{
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
     return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   SGLContext &ctx = _contexts[_currentContext];
-  if (ctx.currentMatrixMode == SGL_MODELVIEW) {
-    ctx.modelViewStack.push_back(IDENTITY);
-  } else if (ctx.currentMatrixMode == SGL_PROJECTION) {
-    ctx.projectionStack.push_back(IDENTITY);
+  if (ctx.currentMatrixMode == SGL_MODELVIEW)
+  {
+    ctx.modelViewStack.back() = IDENTITY;
+  }
+  else if (ctx.currentMatrixMode == SGL_PROJECTION)
+  {
+    ctx.projectionStack.back() = IDENTITY;
   }
 }
 
 void sglLoadMatrix(const float *matrix) {}
 
-void sglMultMatrix(const float *m) {
-  if (_currentContext < 0)
+void sglMultMatrix(const float *m)
+{
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
     return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   SGLContext &ctx = _contexts[_currentContext];
   Matrix mat;
   std::copy(m, m + 16, mat.data.begin());
@@ -398,7 +658,21 @@ void sglMultMatrix(const float *m) {
     ctx.projectionStack.back() = ctx.projectionStack.back() * mat;
 }
 
-void sglTranslate(float x, float y, float z) {
+void sglTranslate(float x, float y, float z)
+{
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   Matrix transformation = IDENTITY;
   transformation[12] = x;
   transformation[13] = y;
@@ -406,7 +680,21 @@ void sglTranslate(float x, float y, float z) {
   sglMultMatrix(transformation.getPointer());
 }
 
-void sglScale(float scalex, float scaley, float scalez) {
+void sglScale(float scalex, float scaley, float scalez)
+{
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   Matrix scale = IDENTITY;
   scale[0] = scalex;
   scale[5] = scaley;
@@ -414,7 +702,21 @@ void sglScale(float scalex, float scaley, float scalez) {
   sglMultMatrix(scale.getPointer());
 }
 
-void sglRotate2D(float angle, float centerx, float centery) {
+void sglRotate2D(float angle, float centerx, float centery)
+{
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   sglTranslate(centerx, centery, 0);
   Matrix rotation = IDENTITY;
   rotation[0] = cos(angle);
@@ -429,7 +731,27 @@ void sglRotate2D(float angle, float centerx, float centery) {
 void sglRotateY(float angle) {}
 
 void sglOrtho(float left, float right, float bottom, float top, float near,
-              float far) {
+              float far)
+{
+  // invalid parameters
+  if (left == right || bottom == top || near == far)
+  {
+    setErrCode(SGL_INVALID_VALUE);
+    return;
+  }
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   /*
     ( 2/(r-l)     0        0       -(r+l)/(r-l) )
     ( 0        2/(t-b).    0       -(t+b)/(t-b) )
@@ -456,9 +778,27 @@ void sglOrtho(float left, float right, float bottom, float top, float near,
 void sglFrustum(float left, float right, float bottom, float top, float near,
                 float far) {}
 
-void sglViewport(int x, int y, int width, int height) {
-  if (_currentContext < 0)
+void sglViewport(int x, int y, int width, int height)
+{
+  // invalid parameters
+  if (width <= 0 || height <= 0)
+  {
+    setErrCode(SGL_INVALID_VALUE);
     return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   SGLContext &ctx = _contexts[_currentContext];
   ctx.vpX = x;
   ctx.vpY = y;
@@ -470,32 +810,102 @@ void sglViewport(int x, int y, int width, int height) {
 // Attribute functions
 //---------------------------------------------------------------------------
 
-void sglColor3f(float r, float g, float b) {
+void sglColor3f(float r, float g, float b)
+{
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   sgl_state.currentColor = {r, g, b};
 }
 
 void sglAreaMode(sglEAreaMode mode) {}
 
-void sglPointSize(float size) {
-  if (_currentContext < 0)
+void sglPointSize(float size)
+{
+  // invalid size
+  if (size <= 0)
+  {
+    setErrCode(SGL_INVALID_VALUE);
     return;
+  }
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   sgl_state.pointSize = size;
 }
 
-void sglEnable(sglEEnableFlags cap) {
-  if (_currentContext < 0)
+void sglEnable(sglEEnableFlags cap)
+{
+  // invalid cap enum
+  if (!(cap & SGL_DEPTH_TEST))
+  {
+    setErrCode(SGL_INVALID_ENUM);
     return;
+  }
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   SGLContext &ctx = _contexts[_currentContext];
-  if (cap & SGL_DEPTH_TEST) {
+  if (cap & SGL_DEPTH_TEST)
+  {
     ctx.depthTest = true;
   }
 }
 
-void sglDisable(sglEEnableFlags cap) {
-  if (_currentContext < 0)
+void sglDisable(sglEEnableFlags cap)
+{
+  // invalid cap enum
+  if (!(cap & SGL_DEPTH_TEST))
+  {
+    setErrCode(SGL_INVALID_ENUM);
     return;
+  }
+  // called between sglBegin/sglEnd
+  if (sgl_state.isDrawing)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+  // no context has been allocated yet
+  if (_currentContext < 0)
+  {
+    setErrCode(SGL_INVALID_OPERATION);
+    return;
+  }
+
   SGLContext &ctx = _contexts[_currentContext];
-  if (cap & SGL_DEPTH_TEST) {
+  if (cap & SGL_DEPTH_TEST)
+  {
     ctx.depthTest = false;
   }
 }
