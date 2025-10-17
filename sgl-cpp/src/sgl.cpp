@@ -9,6 +9,9 @@
 // defined in sgl.h.
 //---------------------------------------------------------------------------
 #define _USE_MATH_DEFINES
+#include <cmath>
+#include <vector>
+#include <iostream>
 #include "sgl.h"
 #include "sgl_context.h"
 #include "sgl_draw.h"
@@ -16,8 +19,7 @@
 #include "sgl_rasterizer.h"
 #include "sgl_state.h"
 #include "sgl_transform.h"
-#include <cmath>
-#include <vector>
+
 
 // ---------------------------------------------------------------------------
 // Internal state
@@ -439,7 +441,7 @@ void sglEllipse(float x, float y, float z, float a, float b)
   applyMVPtoVertices(ctx, vertices);
 
   Vector &previous = vertices.front();
-  for (size_t i = 1; i < vertices.size(); ++i)
+  for (std::size_t i = 1; i < vertices.size(); ++i)
   {
     auto &v = vertices[i];
     drawLine(ctx, previous.x, previous.y, v.x, v.y);
@@ -494,7 +496,7 @@ void sglArc(float x, float y, float z, float radius, float from, float to)
 
   // Draw the connected line segments
   Vector prev = vertices.front();
-  for (size_t i = 1; i < vertices.size(); ++i)
+  for (std::size_t i = 1; i < vertices.size(); ++i)
   {
     const auto &v = vertices[i];
     drawLine(ctx, prev.x, prev.y, v.x, v.y);

@@ -1,6 +1,7 @@
 #include "sgl_context.h"
 #include "sgl_draw.h"
 #include "sgl_state.h"
+#include <cmath>
 
 
 void putPixel(SGLContext &ctx, int x, int y) {

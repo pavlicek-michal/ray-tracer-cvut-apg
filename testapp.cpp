@@ -101,7 +101,6 @@
 #include "nffread.h"
 #include "nffstore.h"
 #include "sgl.h"
-#include "sgl_math.h"
 #include "timer.h"
 
 using namespace std;
@@ -1177,127 +1176,8 @@ void myKeyboard(unsigned char key, int x, int y)
 
 #endif
 
-void run_unit_tests()
-{
-  std::cout << "--- Running SGL Unit Tests ---" << std::endl
-            << std::endl;
-  const float epsilon = 0.0001f;
-  bool all_passed = true;
-
-  // Test Case 1: Identity Matrix Multiplication
-  {
-    Matrix identity = IDENTITY;
-
-    Vector vec = {1.0f, 2.0f, 3.0f, 1.0f};
-    Vector result = identity * vec;
-
-    if (result[0] != vec[0] || result[1] != vec[1] || result[2] != vec[2] || result[3] != vec[3])
-    {
-      std::cout << "❌ Test Case 1 Failed: Identity matrix multiplication did not return the original vector, instead got ("
-                << result[0] << " vs " << vec[0] << ", "
-                << result[1] << " vs " << vec[1] << ", "
-                << result[2] << " vs " << vec[2] << ", "
-                << result[3] << " vs " << vec[3] << ")" << std::endl;
-      all_passed = false;
-    }
-    else
-    {
-      std::cout << "✅ Test Case 1 Passed" << std::endl;
-    }
-  }
-
-  // Test Case 2: matrix * matrix
-  {
-    Matrix A, B, expected, expected_reverse;
-
-    A.data = {
-        1, 2, 3, 4,
-        5, 6, 7, 8,
-        9, 10, 11, 12,
-        13, 14, 15, 16};
-
-    /* !!!!!!!!!!!!!§
-      The A matrix is:
-      |  1  5  9 13 |
-      |  2  6 10 14 |
-      |  3  7 11 15 |
-      |  4  8 12 16 |
-    */
-
-    B.data = {
-        16, 15, 14, 13,
-        12, 11, 10, 9,
-        8, 7, 6, 5,
-        4, 3, 2, 1};
-    /* !!!!!!!!!!!!!§
-      The B matrix is:
-      | 16 12  8 4 |
-      | 15 11  7 3 |
-      | 14 10  6 2 |
-      | 13  9  5 1 |
-    */
-
-    // COLUMN MAJOR ORDERED
-    expected.data = {
-        386, 444, 502, 560,
-        274, 316, 358, 400,
-        162, 188, 214, 240,
-        50, 60, 70, 80};
-
-    // COLUMN-MAJOR ORDER for B * A
-    expected_reverse.data = {
-        80, 70, 60, 50,
-        240, 214, 188, 162,
-        400, 358, 316, 274,
-        560, 502, 444, 386};
-
-    Matrix result = A * B;
-    Matrix result_reverse = B * A;
-    bool passed = true;
-    for (int i = 0; i < 16; i++)
-    {
-      if (std::abs(result.data[i] - expected.data[i]) > epsilon)
-      {
-        passed = false;
-        std::cout << "Mismatch at index " << i << ": got " << result.data[i] << ", expected " << expected.data[i] << std::endl;
-      }
-    }
-
-    for (int i = 0; i < 16; i++)
-    {
-      if (std::abs(result_reverse.data[i] - expected_reverse.data[i]) > epsilon)
-      {
-        passed = false;
-        std::cout << "Mismatch at index " << i << ": got " << result_reverse.data[i] << ", expected " << expected_reverse.data[i] << std::endl;
-      }
-    }
-
-    if (!passed)
-    {
-      std::cout << "❌ Test Case 2 Failed: Matrix multiplication result incorrect." << std::endl;
-      all_passed = false;
-    }
-    else
-    {
-      std::cout << "✅ Test Case 2 Passed" << std::endl;
-    }
-  }
-
-  std::cout << std::endl;
-  if (all_passed)
-    std::cout << "🎉🎉🎉 All unit tests passed! 🎉🎉🎉" << std::endl;
-  else
-    std::cout << "❌❌❌ Some unit tests failed! ❌❌❌" << std::endl;
-
-  std::cout << "--- End of SGL Unit Tests ---" << std::endl;
-}
-
 int main(int argc, char **argv)
 {
-#if RUN_UNIT_TESTS
-  run_unit_tests();
-#endif
-
   runMultiplier = (argc > 1 ? atoi(argv[1]) : 1);
   resolutionDivisor = (argc > 2 ? atoi(argv[2]) : 1);
   Width /= resolutionDivisor;

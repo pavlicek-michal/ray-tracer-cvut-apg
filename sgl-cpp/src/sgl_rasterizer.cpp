@@ -19,19 +19,19 @@ void points(SGLContext &ctx, const std::vector<Vector> &vertices) {
 }
 
 void lines(SGLContext &ctx, const std::vector<Vector> &vertices) {
-    for (size_t i = 0; i + 1 < vertices.size(); i += 2)
+    for (std::size_t i = 0; i + 1 < vertices.size(); i += 2)
         drawLine(ctx, (int)vertices[i].x, (int)vertices[i].y,
                  (int)vertices[i + 1].x, (int)vertices[i + 1].y);
 }
 
 void lineStrip(SGLContext &ctx, const std::vector<Vector> &vertices) {
-    for (size_t i = 0; i + 1 < vertices.size(); ++i)
+    for (std::size_t i = 0; i + 1 < vertices.size(); ++i)
         drawLine(ctx, (int)vertices[i].x, (int)vertices[i].y,
                  (int)vertices[i + 1].x, (int)vertices[i + 1].y);
 }
 
 void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices) {
-    for (size_t i = 0; i < vertices.size(); ++i)
+    for (std::size_t i = 0; i < vertices.size(); ++i)
         drawLine(ctx, (int)vertices[i].x, (int)vertices[i].y,
                  (int)vertices[(i + 1) % vertices.size()].x,
                  (int)vertices[(i + 1) % vertices.size()].y);

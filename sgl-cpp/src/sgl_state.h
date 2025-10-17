@@ -18,7 +18,4 @@ struct SGLState
 
 extern SGLState sgl_state; // Declaration only
 
-/**
-  Sets the internal error code variable that gets returned by sglGetError().
- */
-static inline void setErrCode(sglEErrorCode c);
+
