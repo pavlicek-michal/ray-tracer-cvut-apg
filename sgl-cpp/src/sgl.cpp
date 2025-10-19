@@ -20,7 +20,6 @@
 #include "sgl_state.h"
 #include "sgl_transform.h"
 
-
 // ---------------------------------------------------------------------------
 // Internal state
 // ---------------------------------------------------------------------------
@@ -471,8 +470,14 @@ void sglArc(float x, float y, float z, float radius, float from, float to)
   }
 
   auto &ctx = _contexts[_currentContext];
-  int N = std::max(2, (int)(40 * fabsf(to - from) / (2.0f * M_PI)));
-  float step = (to - from) / (float)N;
+  // if delta is negative (crossed the x axix), we want to draw the smaller part
+  float delta = to - from;
+  if (delta < 0.0f)
+  {
+    delta += 2 * M_PI;
+  }
+  int N = std::max(2, (int)(40 * fabsf(delta) / (2.0f * M_PI)));
+  float step = delta / (float)N;
 
   float cosStep = cosf(step);
   float sinStep = sinf(step);
