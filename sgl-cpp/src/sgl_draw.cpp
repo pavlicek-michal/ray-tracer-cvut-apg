@@ -6,6 +6,8 @@
 
 void putPixel(SGLContext &ctx, int x, int y) {
     int idx = pixelIndex(x, y, ctx.width);
+    if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
+        return;
     ctx.colorBuffer[idx] = sgl_state.currentColor[0];
     ctx.colorBuffer[idx + 1] = sgl_state.currentColor[1];
     ctx.colorBuffer[idx + 2] = sgl_state.currentColor[2];
