@@ -3,14 +3,15 @@
 #include <sgl.h>
 #include <vector>
 #include <sgl_math.h>
+#include <stack>
 
 //---------------------------------------------------------------------------
 // Internal context representation
 //---------------------------------------------------------------------------
 
 /// Constants
-const int MAX_CONTEXTS = 32;
-const int MAX_STACK_DEPTH = 32;
+static constexpr int MAX_CONTEXTS = 32;
+static constexpr int MAX_STACK_DEPTH = 32;
 
 /// Context for drawing
 struct SGLContext
@@ -26,8 +27,8 @@ struct SGLContext
   int vpX, vpY, vpWidth, vpHeight;
 
   // Matrix stacks
-  std::vector<Matrix> modelViewStack;
-  std::vector<Matrix> projectionStack;
+  std::stack<Matrix> modelViewStack;
+  std::stack<Matrix> projectionStack;
   sglEMatrixMode currentMatrixMode;
 
   // flags
@@ -36,8 +37,8 @@ struct SGLContext
 
   Matrix getMVPMatrix()
   {
-    Matrix &p = projectionStack.back();
-    Matrix &mv = modelViewStack.back();
+    Matrix &p = projectionStack.top();
+    Matrix &mv = modelViewStack.top();
 
     return p * mv;
   }

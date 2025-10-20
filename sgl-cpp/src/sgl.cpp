@@ -112,8 +112,8 @@ int sglCreateContext(int width, int height)
 
     ctx.colorBuffer.resize(width * height * 3);
     ctx.clearColor = {0, 0, 0};
-    ctx.modelViewStack.push_back(IDENTITY);
-    ctx.projectionStack.push_back(IDENTITY);
+    ctx.modelViewStack.push(IDENTITY);
+    ctx.projectionStack.push(IDENTITY);
 
     _contexts.push_back(std::move(ctx));
     return (int)_contexts.size() - 1;
@@ -177,7 +177,8 @@ float *sglGetColorBufferPointer()
 {
   if (_currentContext < 0)
     return nullptr;
-  return _contexts[_currentContext].colorBuffer.data();
+  SGLContext &ctx = _contexts[_currentContext];
+  return ctx.colorBuffer.data();
 }
 
 //---------------------------------------------------------------------------
@@ -392,8 +393,9 @@ void sglCircle(float x, float y, float z, float radius)
   Matrix viewport_m = IDENTITY;
   viewport_m[0] = ctx.vpWidth / 2.0f;
   viewport_m[5] = ctx.vpHeight / 2.0f;
-
-  Matrix final_m = viewport_m * ctx.getMVPMatrix();
+  const Matrix &p = ctx.projectionStack.top();
+  const Matrix &mv = ctx.modelViewStack.top();
+  Matrix final_m = viewport_m * (p*mv);
 
   float determinant = final_m[0] * final_m[5] - final_m[1] * final_m[4];
   float scale_factor = std::sqrt(fabs(determinant));
@@ -560,8 +562,8 @@ void sglPushMatrix(void)
       return;
     }
 
-    auto top_matrix = ctx.modelViewStack.back();
-    ctx.modelViewStack.push_back(top_matrix);
+    auto top_matrix = ctx.modelViewStack.top();
+    ctx.modelViewStack.push(top_matrix);
   }
   else
   {
@@ -571,8 +573,8 @@ void sglPushMatrix(void)
       return;
     }
 
-    auto top_matrix = ctx.projectionStack.back();
-    ctx.projectionStack.push_back(top_matrix);
+    auto top_matrix = ctx.projectionStack.top();
+    ctx.projectionStack.push(top_matrix);
   }
 }
 
@@ -599,7 +601,7 @@ void sglPopMatrix(void)
       setErrCode(SGL_STACK_UNDERFLOW);
       return;
     }
-    ctx.modelViewStack.pop_back();
+    ctx.modelViewStack.pop();
   }
   else
   {
@@ -608,7 +610,7 @@ void sglPopMatrix(void)
       setErrCode(SGL_STACK_UNDERFLOW);
       return;
     }
-    ctx.projectionStack.pop_back();
+    ctx.projectionStack.pop();
   }
 }
 
@@ -630,11 +632,11 @@ void sglLoadIdentity(void)
   SGLContext &ctx = _contexts[_currentContext];
   if (ctx.currentMatrixMode == SGL_MODELVIEW)
   {
-    ctx.modelViewStack.back() = IDENTITY;
+    ctx.modelViewStack.top() = IDENTITY;
   }
   else if (ctx.currentMatrixMode == SGL_PROJECTION)
   {
-    ctx.projectionStack.back() = IDENTITY;
+    ctx.projectionStack.top() = IDENTITY;
   }
 }
 
@@ -658,11 +660,12 @@ void sglMultMatrix(const float *m)
   SGLContext &ctx = _contexts[_currentContext];
   Matrix mat;
   std::copy(m, m + 16, mat.data.begin());
+  Matrix& topMatrix = ctx.currentMatrixMode == SGL_MODELVIEW ?  ctx.modelViewStack.top() : ctx.projectionStack.top();
 
   if (ctx.currentMatrixMode == SGL_MODELVIEW)
-    ctx.modelViewStack.back() = ctx.modelViewStack.back() * mat;
+    ctx.modelViewStack.top() = topMatrix * mat;
   else
-    ctx.projectionStack.back() = ctx.projectionStack.back() * mat;
+    ctx.projectionStack.top() = topMatrix * mat;
 }
 
 void sglTranslate(float x, float y, float z)

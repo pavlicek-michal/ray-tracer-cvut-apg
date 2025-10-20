@@ -64,8 +64,8 @@ void perspectiveProjection(const SGLContext &ctx,
 
 
 void applyMVPtoVertices(const SGLContext &ctx, std::vector<Vector> &vertices) {
-  const Matrix &p = ctx.projectionStack.back();
-  const Matrix &mv = ctx.modelViewStack.back();
+  const Matrix &p = ctx.projectionStack.top();
+  const Matrix &mv = ctx.modelViewStack.top();
   const Matrix mvpMatrix = p * mv;
 
   if (ctx.isOrtho)
@@ -75,8 +75,8 @@ void applyMVPtoVertices(const SGLContext &ctx, std::vector<Vector> &vertices) {
 }
 
 void applyMVPtoVertex(const SGLContext &ctx, Vector &v) {
-  const Matrix &p = ctx.projectionStack.back();
-  const Matrix &mv = ctx.modelViewStack.back();
+  const Matrix &p = ctx.projectionStack.top();
+  const Matrix &mv = ctx.modelViewStack.top();
   const Matrix mvpMatrix = p * mv;
   v = mvpMatrix * v;
 
