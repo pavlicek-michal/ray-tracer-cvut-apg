@@ -227,14 +227,19 @@ void sglClear(unsigned what)
   }
 
   SGLContext &ctx = _contexts[_currentContext];
+  const size_t bufferSize = ctx.colorBuffer.size();
+  const float r = ctx.clearColor[0];
+  const float g = ctx.clearColor[1];
+  const float b = ctx.clearColor[3];
+  float* buffer = ctx.colorBuffer.data();
 
   if (what & SGL_COLOR_BUFFER_BIT)
   {
-    for (int i = 0; i < (int)ctx.colorBuffer.size() / 3; i++)
+    for (size_t i = 0; i < bufferSize; i +=3)
     {
-      ctx.colorBuffer[i * 3] = ctx.clearColor[0];
-      ctx.colorBuffer[i * 3 + 1] = ctx.clearColor[1];
-      ctx.colorBuffer[i * 3 + 2] = ctx.clearColor[2];
+      buffer[i] = r;
+      buffer[i + 1] = g;
+      buffer[i + 2] = b;
     }
   }
 }
