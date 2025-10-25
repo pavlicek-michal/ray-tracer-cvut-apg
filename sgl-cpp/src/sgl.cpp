@@ -230,7 +230,7 @@ void sglClear(unsigned what)
   const size_t bufferSize = ctx.colorBuffer.size();
   const float r = ctx.clearColor[0];
   const float g = ctx.clearColor[1];
-  const float b = ctx.clearColor[3];
+  const float b = ctx.clearColor[2];
   float* buffer = ctx.colorBuffer.data();
 
   if (what & SGL_COLOR_BUFFER_BIT)
