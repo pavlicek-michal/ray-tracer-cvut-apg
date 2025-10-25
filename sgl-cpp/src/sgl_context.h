@@ -22,6 +22,8 @@ struct SGLContext
 
   std::vector<float> colorBuffer; // RGB floats
   std::array<float, 3> clearColor;
+  std::vector<float> depthBuffer;
+
 
   // Viewport state
   int vpX, vpY, vpWidth, vpHeight;
@@ -30,6 +32,9 @@ struct SGLContext
   std::stack<Matrix> modelViewStack;
   std::stack<Matrix> projectionStack;
   sglEMatrixMode currentMatrixMode;
+
+  //Area mode
+  sglEAreaMode currentAreaMode;
 
   // flags
   bool depthTest;

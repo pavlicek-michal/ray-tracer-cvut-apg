@@ -25,4 +25,18 @@ namespace SGLRasterizer
         between the last and the first vertex.
     */
     void lineLoop(SGLContext &ctx, const std::vector<Vector> &vertices);
+
+
+    // new
+    void circle(SGLContext& ctx, float x, float y, float z, float radius);
+
+    //new
+    void ellipse(SGLContext& ctx, float x, float y, float z, float a, float b);
+
+    //new
+    void arc(SGLContext& ctx, float x, float y, float z, float radius, float from, float to);
+
+    //new
+    void triangles(SGLContext& ctx, const std::vector<Vector>& vertices);
+    void polygon(SGLContext& ctx, const std::vector<Vector>& vertices);
 }

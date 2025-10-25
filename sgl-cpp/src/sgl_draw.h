@@ -62,6 +62,29 @@ static inline void drawLine(SGLContext &ctx, int x0, int y0, int x1, int y1) {
   }
 }
 
+//new
+static inline void drawFilledCircle(SGLContext& ctx /*idk*/) {
+
+    //implementation
+};
+//new
+static inline void drawFilledEllipse(SGLContext& ctx/*idk*/ ) {
+
+    //implementation
+};
+
+//new
+static inline void drawFilledTriangle(SGLContext& ctx, Vector v1, Vector v2, Vector v3) {
+
+    //implementation
+};
+
+
+//new
+static inline void drawFilledPolygon(SGLContext& ctx, std::vector<Vector>& vertices) {
+
+    //implementation idk
+};
 
 
 

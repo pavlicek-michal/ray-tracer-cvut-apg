@@ -1,7 +1,7 @@
 project(sgl)
 cmake_minimum_required(VERSION 3.8)
 
-file(GLOB_RECURSE SGL_CXX "src/*.cpp")
+file(GLOB_RECURSE SGL_CXX "src/*.cpp" "src/*.h")
 add_library(${PROJECT_NAME} STATIC ${SGL_CXX})
 
 target_sources(${PROJECT_NAME} PRIVATE ${SGL_CXX})
