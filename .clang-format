@@ -1,0 +1,11 @@
+# .clang-format
+BasedOnStyle: LLVM
+IndentWidth: 4
+UseTab: ForIndentation
+TabWidth: 4
+BreakBeforeBraces: Attach
+NamespaceIndentation: None
+IndentCaseLabels: false
+PointerAlignment: Left
+AlignAfterOpenBracket: Align
+SpaceAfterCStyleCast: false
