@@ -1,9 +1,9 @@
 #pragma once
 
 #include <sgl.h>
-#include <vector>
 #include <sgl_math.h>
 #include <stack>
+#include <vector>
 
 //---------------------------------------------------------------------------
 // Internal context representation
@@ -14,37 +14,34 @@ static constexpr int MAX_CONTEXTS = 32;
 static constexpr int MAX_STACK_DEPTH = 32;
 
 /// Context for drawing
-struct SGLContext
-{
-  // resolution of the context
-  int width;
-  int height;
+struct SGLContext {
+	// resolution of the context
+	int width;
+	int height;
 
-  std::vector<float> colorBuffer; // RGB floats
-  std::array<float, 3> clearColor;
-  std::vector<float> depthBuffer;
+	std::vector<float> colorBuffer; // RGB floats
+	std::array<float, 3> clearColor;
+	std::vector<float> depthBuffer;
 
+	// Viewport state
+	int vpX, vpY, vpWidth, vpHeight;
 
-  // Viewport state
-  int vpX, vpY, vpWidth, vpHeight;
+	// Matrix stacks
+	std::stack<Matrix> modelViewStack;
+	std::stack<Matrix> projectionStack;
+	sglEMatrixMode currentMatrixMode;
 
-  // Matrix stacks
-  std::stack<Matrix> modelViewStack;
-  std::stack<Matrix> projectionStack;
-  sglEMatrixMode currentMatrixMode;
+	// Area mode
+	sglEAreaMode currentAreaMode;
 
-  //Area mode
-  sglEAreaMode currentAreaMode;
+	// flags
+	bool depthTest;
+	bool isOrtho{};
 
-  // flags
-  bool depthTest;
-  bool isOrtho{};
+	Matrix getMVPMatrix() {
+		Matrix& p = projectionStack.top();
+		Matrix& mv = modelViewStack.top();
 
-  Matrix getMVPMatrix()
-  {
-    Matrix &p = projectionStack.top();
-    Matrix &mv = modelViewStack.top();
-
-    return p * mv;
-  }
+		return p * mv;
+	}
 };

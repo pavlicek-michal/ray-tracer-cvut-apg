@@ -8,8 +8,9 @@
     Computes the index of the pixel (x,y) in the color buffer of width 'width'.
     Each pixel has 3 floats (RGB).
 */
-static inline int pixelIndex(int x, int y, int width) { return (y * width + x) * 3; }
-
+static inline int pixelIndex(int x, int y, int width) {
+	return (y * width + x) * 3;
+}
 
 /// Puts pixel to the color buffer
 /**
@@ -17,23 +18,23 @@ static inline int pixelIndex(int x, int y, int width) { return (y * width + x) *
     The pixel color is taken from the current context state (current color).
     The coordinates (0,0) correspond to the bottom-left corner of the buffer.
 */
-static inline void putPixel(SGLContext &ctx, int x, int y) {
-    int idx = pixelIndex(x, y, ctx.width);
-    if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
-        return;
-    ctx.colorBuffer[idx] = sgl_state.currentColor[0];
-    ctx.colorBuffer[idx + 1] = sgl_state.currentColor[1];
-    ctx.colorBuffer[idx + 2] = sgl_state.currentColor[2];
+static inline void putPixel(SGLContext& ctx, int x, int y) {
+	int idx = pixelIndex(x, y, ctx.width);
+	if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
+		return;
+	ctx.colorBuffer[idx] = sgl_state.currentColor[0];
+	ctx.colorBuffer[idx + 1] = sgl_state.currentColor[1];
+	ctx.colorBuffer[idx + 2] = sgl_state.currentColor[2];
 }
 
-static inline void putPixelUnsafe(SGLContext &ctx, const int x, const int y) noexcept {
-  int idx = (y * ctx.width + x) * 3;
-  float* buf = ctx.colorBuffer.data() + idx;
-  buf[0] = sgl_state.currentColor[0];
-  buf[1] = sgl_state.currentColor[1];
-  buf[2] = sgl_state.currentColor[2];
+static inline void putPixelUnsafe(SGLContext& ctx, const int x,
+                                  const int y) noexcept {
+	int idx = (y * ctx.width + x) * 3;
+	float* buf = ctx.colorBuffer.data() + idx;
+	buf[0] = sgl_state.currentColor[0];
+	buf[1] = sgl_state.currentColor[1];
+	buf[2] = sgl_state.currentColor[2];
 }
-
 
 /// Draws a line using Bresenham's algorithm
 /**
@@ -41,53 +42,48 @@ static inline void putPixelUnsafe(SGLContext &ctx, const int x, const int y) noe
     The pixel color is taken from the current context state (current color).
     The coordinates (0,0) correspond to the bottom-left corner of the buffer.
 */
-static inline void drawLine(SGLContext &ctx, int x0, int y0, int x1, int y1) {
-  int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
-  int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
-  int err = dx + dy, e2;
+static inline void drawLine(SGLContext& ctx, int x0, int y0, int x1, int y1) {
+	int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
+	int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
+	int err = dx + dy, e2;
 
-  while (true) {
-    putPixelUnsafe(ctx, x0, y0);
-    if (x0 == x1 && y0 == y1)
-      break;
-    e2 = 2 * err;
-    if (e2 >= dy) {
-      err += dy;
-      x0 += sx;
-    }
-    if (e2 <= dx) {
-      err += dx;
-      y0 += sy;
-    }
-  }
+	while (true) {
+		putPixelUnsafe(ctx, x0, y0);
+		if (x0 == x1 && y0 == y1)
+			break;
+		e2 = 2 * err;
+		if (e2 >= dy) {
+			err += dy;
+			x0 += sx;
+		}
+		if (e2 <= dx) {
+			err += dx;
+			y0 += sy;
+		}
+	}
 }
 
-//new
+// new
 static inline void drawFilledCircle(SGLContext& ctx /*idk*/) {
 
-    //implementation
+	// implementation
 };
-//new
-static inline void drawFilledEllipse(SGLContext& ctx/*idk*/ ) {
+// new
+static inline void drawFilledEllipse(SGLContext& ctx /*idk*/) {
 
-    //implementation
-};
-
-//new
-static inline void drawFilledTriangle(SGLContext& ctx, Vector v1, Vector v2, Vector v3) {
-
-    //implementation
+	// implementation
 };
 
+// new
+static inline void drawFilledTriangle(SGLContext& ctx, Vector v1, Vector v2,
+                                      Vector v3) {
 
-//new
-static inline void drawFilledPolygon(SGLContext& ctx, std::vector<Vector>& vertices) {
-
-    //implementation idk
+	// implementation
 };
 
+// new
+static inline void drawFilledPolygon(SGLContext& ctx,
+                                     std::vector<Vector>& vertices) {
 
-
-
-
-
+	// implementation idk
+};
