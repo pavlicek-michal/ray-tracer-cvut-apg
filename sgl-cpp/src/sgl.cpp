@@ -293,42 +293,6 @@ void sglVertex2f(float x, float y) {
 	sgl_state.vertices.push_back({x, y, 0, 1});
 }
 
-/// @brief Draws a circle using Bresenham's circle algorithm
-/// @param sx center x
-/// @param sy center y
-/// @param radius circle radius
-void circle_bresenham(int sx, int sy, int radius) {
-	auto& ctx = _contexts[_currentContext];
-
-	// implementing the bresenham algo from APG lectures
-	int y = radius;
-	int x = 0;
-	int p = 3 - 2 * radius;
-	int fourX = 0;
-	int fourY = 4 * radius;
-
-	while (x <= y) {
-		// using 8-way symmetry
-		putPixel(ctx, sx + x, sy + y);
-		putPixel(ctx, sx + x, sy - y);
-		putPixel(ctx, sx - x, sy + y);
-		putPixel(ctx, sx - x, sy - y);
-		putPixel(ctx, sx + y, sy + x);
-		putPixel(ctx, sx + y, sy - x);
-		putPixel(ctx, sx - y, sy + x);
-		putPixel(ctx, sx - y, sy - x);
-
-		if (p > 0) {
-			y = y - 1;
-			p = p - fourY + 4;
-			fourY = fourY - 4;
-		}
-		p = p + fourX + 6;
-		fourX = fourX + 4;
-		x = x + 1;
-	}
-}
-
 void sglCircle(float x, float y, float z, float radius) {
 	// negative radius
 	if (radius < 0.0f) {
@@ -366,7 +330,7 @@ void sglCircle(float x, float y, float z, float radius) {
 	float screen_radius = radius * scale_factor;
 
 	// center in screen coordinates
-	circle_bresenham(center.x, center.y, screen_radius);
+	circleBresenham(ctx, center.x, center.y, screen_radius);
 }
 
 void sglEllipse(float x, float y, float z, float a, float b) {

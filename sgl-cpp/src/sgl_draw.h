@@ -63,6 +63,49 @@ static inline void drawLine(SGLContext& ctx, int x0, int y0, int x1, int y1) {
 	}
 }
 
+/// @brief Draws a circle using Bresenham's circle algorithm
+/// @param sx center x
+/// @param sy center y
+/// @param radius circle radius
+static inline void circleBresenham(SGLContext& ctx, int sx, int sy,
+                                   int radius) {
+	// implementing the bresenham algo from APG lectures
+	int y = radius;
+	int x = 0;
+	int p = 3 - 2 * radius;
+	int fourX = 0;
+	int fourY = 4 * radius;
+
+	while (x <= y) {
+		// using 8-way symmetry
+
+		if (ctx.currentAreaMode == SGL_FILL) {
+			drawLine(ctx, sx - x, sy + y, sx + x, sy + y);
+			drawLine(ctx, sx - x, sy - y, sx + x, sy - y);
+			drawLine(ctx, sx - y, sy + x, sx + y, sy + x);
+			drawLine(ctx, sx - y, sy - x, sx + y, sy - x);
+		} else {
+			putPixel(ctx, sx + x, sy + y);
+			putPixel(ctx, sx + x, sy - y);
+			putPixel(ctx, sx - x, sy + y);
+			putPixel(ctx, sx - x, sy - y);
+			putPixel(ctx, sx + y, sy + x);
+			putPixel(ctx, sx + y, sy - x);
+			putPixel(ctx, sx - y, sy + x);
+			putPixel(ctx, sx - y, sy - x);
+		}
+
+		if (p > 0) {
+			y = y - 1;
+			p = p - fourY + 4;
+			fourY = fourY - 4;
+		}
+		p = p + fourX + 6;
+		fourX = fourX + 4;
+		x = x + 1;
+	}
+}
+
 // new
 static inline void drawFilledCircle(SGLContext& ctx /*idk*/) {
 
