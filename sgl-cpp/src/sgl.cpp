@@ -287,7 +287,9 @@ void sglEnd(void) {
 
 void sglVertex4f(float x, float y, float z, float w) {}
 
-void sglVertex3f(float x, float y, float z) {}
+void sglVertex3f(float x, float y, float z) {
+	sgl_state.vertices.push_back({x, y, z, 1});
+}
 
 void sglVertex2f(float x, float y) {
 	sgl_state.vertices.push_back({x, y, 0, 1});
@@ -663,7 +665,35 @@ void sglOrtho(float left, float right, float bottom, float top, float near,
 }
 
 void sglFrustum(float left, float right, float bottom, float top, float near,
-                float far) {}
+                float far) {
+	// invalid parameters
+	if (left == right || bottom == top || near == far) {
+		setErrCode(SGL_INVALID_VALUE);
+		return;
+	}
+	// called between sglBegin/sglEnd
+	if (sgl_state.isDrawing) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	// no context has been allocated yet
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+
+	Matrix identity;
+	identity[0] = (2.0f * near) / (right - left);
+	identity[5] = (2.0f * near) / (top - bottom);
+	identity[8] = (right + left) / (right - left);
+	identity[9] = (top + bottom) / (top - bottom);
+	identity[10] = -(far + near) / (far - near);
+	identity[11] = -1.0f;
+	identity[14] = -(2.0f * far * near) / (far - near);
+	identity[15] = 0.0f;
+
+	sglMultMatrix(identity.getPointer());
+}
 
 void sglViewport(int x, int y, int width, int height) {
 	// invalid parameters
