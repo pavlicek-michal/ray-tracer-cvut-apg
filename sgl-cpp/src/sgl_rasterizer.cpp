@@ -131,11 +131,6 @@ struct AET // Active Edge Table
 		          [](const Edge& a, const Edge& b) {
 			          return a.xIntersection < b.xIntersection;
 		          });
-
-		// update xIntersection for each edge
-		for (auto& e : active_edges) {
-			e.xIntersection -= e.xStep;
-		}
 	}
 };
 
@@ -194,14 +189,19 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 		}
 
 		// for each pair of edges
-		for (int i = 0; i < curr_edges.size(); i += 2) {
+		for (int i = 0; i <= curr_edges.size(); i += 2) {
 			// fill the pixels in between them
 			int xStart = (int)ceil(curr_edges[i].xIntersection);
-			int xEnd = (int)ceil(curr_edges[i + 1].xIntersection);
+			int xEnd = (int)floor(curr_edges[i + 1].xIntersection);
 
 			for (int x = xStart; x < xEnd; ++x) {
 				putPixel(ctx, x, scanline);
 			}
+		}
+
+		// update xIntersection for each edge
+		for (auto& e : aet.active_edges) {
+			e.xIntersection -= e.xStep;
 		}
 	}
 }
