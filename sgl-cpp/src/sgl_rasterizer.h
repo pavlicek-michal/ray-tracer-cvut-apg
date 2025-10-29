@@ -38,4 +38,6 @@ void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
 // new
 void triangles(SGLContext& ctx, const std::vector<Vector>& vertices);
 void polygon(SGLContext& ctx, const std::vector<Vector>& vertices);
+
+void fill(SGLContext& ctx, const std::vector<Vector>& vertices);
 } // namespace SGLRasterizer

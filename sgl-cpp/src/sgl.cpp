@@ -348,31 +348,7 @@ void sglEllipse(float x, float y, float z, float a, float b) {
 	}
 
 	auto& ctx = _contexts[_currentContext];
-	int N = 40;
-	float step = 2 * M_PI / N;
-
-	std::vector<Vector> vertices;
-	vertices.reserve(N + 1);
-
-	float cosStep = cosf(step);
-	float sinStep = sinf(step);
-	float cx = 1, cy = 0;
-
-	for (int i = 0; i <= N; ++i) {
-		vertices.push_back({x + a * cx, y + b * cy, z, 1});
-		float new_cx = cx * cosStep - cy * sinStep;
-		cy = cx * sinStep + cy * cosStep;
-		cx = new_cx;
-	}
-
-	applyMVPtoVertices(ctx, vertices);
-
-	Vector& previous = vertices.front();
-	for (std::size_t i = 1; i < vertices.size(); ++i) {
-		auto& v = vertices[i];
-		drawLine(ctx, previous.x, previous.y, v.x, v.y);
-		previous = v;
-	}
+	SGLRasterizer::ellipse(ctx, x, y , z, a ,b);
 }
 
 void sglArc(float x, float y, float z, float radius, float from, float to) {
@@ -393,41 +369,7 @@ void sglArc(float x, float y, float z, float radius, float from, float to) {
 	}
 
 	auto& ctx = _contexts[_currentContext];
-	// if delta is negative (crossed the x axix), we want to draw the smaller
-	// part
-	float delta = to - from;
-	if (delta < 0.0f) {
-		delta += 2 * M_PI;
-	}
-	int N = std::max(2, (int)(40 * fabsf(delta) / (2.0f * M_PI)));
-	float step = delta / (float)N;
-
-	float cosStep = cosf(step);
-	float sinStep = sinf(step);
-
-	float cx = cosf(from);
-	float cy = sinf(from);
-
-	std::vector<Vector> vertices;
-	vertices.reserve(N + 1);
-
-	for (int i = 0; i <= N; ++i) {
-		vertices.push_back({x + radius * cx, y + radius * cy, z, 1.0f});
-
-		float new_cx = cx * cosStep - cy * sinStep;
-		cy = cx * sinStep + cy * cosStep;
-		cx = new_cx;
-	}
-
-	applyMVPtoVertices(ctx, vertices);
-
-	// Draw the connected line segments
-	Vector prev = vertices.front();
-	for (std::size_t i = 1; i < vertices.size(); ++i) {
-		const auto& v = vertices[i];
-		drawLine(ctx, prev.x, prev.y, v.x, v.y);
-		prev = v;
-	}
+	SGLRasterizer::arc(ctx, x, y, z, radius, from, to);
 }
 
 //---------------------------------------------------------------------------
