@@ -100,6 +100,7 @@ int sglCreateContext(int width, int height) {
 		ctx.height = height;
 
 		ctx.colorBuffer.resize(width * height * 3);
+		ctx.depthBuffer.resize(width * height);
 		ctx.clearColor = {0, 0, 0};
 		ctx.modelViewStack.push(IDENTITY);
 		ctx.projectionStack.push(IDENTITY);
@@ -209,6 +210,9 @@ void sglClear(unsigned what) {
 			buffer[i + 1] = g;
 			buffer[i + 2] = b;
 		}
+	}
+	if (what & SGL_DEPTH_BUFFER_BIT) {
+		std::fill(ctx.depthBuffer.begin(), ctx.depthBuffer.end(), INFINITY);
 	}
 }
 

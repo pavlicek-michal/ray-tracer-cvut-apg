@@ -36,6 +36,22 @@ static inline void putPixelUnsafe(SGLContext& ctx, const int x,
 	buf[2] = sgl_state.currentColor[2];
 }
 
+static inline void putPixelWithDepth(SGLContext& ctx, const int x, const int y,
+	const int z) noexcept {
+
+	int idx = y * ctx.width + x;
+	if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
+		return;
+	if (z <= ctx.depthBuffer[idx]) {
+		int colorIndex = idx * 3;
+		ctx.colorBuffer[colorIndex] = sgl_state.currentColor[0];
+		ctx.colorBuffer[colorIndex + 1] = sgl_state.currentColor[1];
+		ctx.colorBuffer[colorIndex + 2] = sgl_state.currentColor[2];
+
+		ctx.depthBuffer[idx] = z;
+	}
+}
+
 /// Draws a line using Bresenham's algorithm
 /**
     Draws a line from (x0,y0) to (x1,y1) using Bresenham's algorithm.

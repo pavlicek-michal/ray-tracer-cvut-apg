@@ -174,18 +174,28 @@ void triangles(SGLContext& ctx, const std::vector<Vector>& vertices) {
 struct Edge {
 	int yUpper, yLower;
 	float xStep, xIntersection;
+	float zStep, zUpper; 
 
-	Edge(float x1, float x2, float y1, float y2) {
-		if (y1 < y2) {
-			yUpper = (int)y2;
-			yLower = (int)y1;
-			xStep = (x2 - x1) / (y2 - y1);
-			xIntersection = x2;
+	Edge(const Vector& v_start, const Vector& v_end) {
+		const Vector* top = &v_start;
+		const Vector* bottom = &v_end;
+
+		if (v_start.y < v_end.y) {
+			std::swap(top, bottom);
+		}
+
+		yUpper = (int)top->y;
+		yLower = (int)bottom->y;
+		xIntersection = top->x;
+		zUpper = top->z;
+
+		float dy = top->y - bottom->y;
+		if (dy > 0) {
+			xStep = (top->x - bottom->x) / dy;
+			zStep = (top->z - bottom->z) / dy; 
 		} else {
-			yUpper = (int)y1;
-			yLower = (int)y2;
-			xStep = (x1 - x2) / (y1 - y2);
-			xIntersection = x1;
+			xStep = 0;
+			zStep = 0;
 		}
 	}
 };
@@ -242,8 +252,7 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 			continue;
 
 		// 2. Create Edge DS (Y_upper, Y_lower, X_step, X_intersection)
-		Edge e =
-		    Edge{vertices[i].x, vertices[j].x, vertices[i].y, vertices[j].y};
+		Edge e = Edge{vertices[i], vertices[j]};
 		edges.push_back(e);
 
 		// 3. find global Ymax and Ymin
@@ -282,19 +291,34 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 		}
 
 		// for each pair of edges
-		for (int i = 0; i < curr_edges.size(); i += 2) {
-			// fill the pixels in between them
-			int xStart = round(curr_edges[i].xIntersection);
-			int xEnd = round(curr_edges[i + 1].xIntersection);
+		for (size_t i = 0; i + 1 < curr_edges.size(); i += 2) {
+			const Edge& start_edge = curr_edges[i];
+			const Edge& end_edge = curr_edges[i + 1];
 
-			for (int x = xStart; x < xEnd; ++x) {
-				putPixel(ctx, x, scanline);
+			int xStart = (int)(start_edge.xIntersection);
+			int xEnd = (int)end_edge.xIntersection;
+
+			// Get Z values at the start and end of the span for this scanline
+			float zStart = start_edge.zUpper;
+			float zEnd = end_edge.zUpper;
+
+			float span_width = (float)(xEnd - xStart);
+
+			// For each pixel in the horizontal span
+			for (int x = xStart; x <= xEnd; ++x) {
+				// Linearly interpolate the Z value across the span
+				float t =
+				    (span_width > 0) ? ((float)(x - xStart) / span_width) : 0;
+				float interpolated_z = zStart + t * (zEnd - zStart);
+
+				putPixelWithDepth(ctx, x, scanline, interpolated_z);
 			}
 		}
 
 		// update xIntersection for each edge
 		for (auto& e : aet.active_edges) {
 			e.xIntersection -= e.xStep;
+			e.zUpper -= e.zStep;
 		}
 	}
 }
