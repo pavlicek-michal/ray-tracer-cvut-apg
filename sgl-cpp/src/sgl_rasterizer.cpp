@@ -91,8 +91,6 @@ void ellipse(SGLContext& ctx, float x, float y, float z, float a, float b) {
 // new
 void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
          float to) {
-
-
 	// if delta is negative (crossed the x axix), we want to draw the smaller
 	// part
 	float delta = to - from;
@@ -123,7 +121,6 @@ void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
 
 	switch (ctx.currentAreaMode) {
 	case SGL_FILL: {
-
 		Vector center = {x, y, z, 1};
 		applyMVPtoVertex(ctx, center);
 		vertices.push_back(center);
@@ -140,7 +137,6 @@ void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
 		break;
 	}
 	case SGL_POINT: {
-
 		for (const auto& v : vertices) {
 			putPixel(ctx, v.x, v.y);
 		}
@@ -227,11 +223,6 @@ struct AET // Active Edge Table
 			}
 		}
 
-		// sort edges by xIntersection
-		std::sort(active_edges.begin(), active_edges.end(),
-		          [](const Edge& a, const Edge& b) {
-			          return a.xIntersection < b.xIntersection;
-		          });
 	}
 };
 
@@ -243,8 +234,8 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 	int yMax = (int)vertices[0].y;
 	int yMin = yMax;
 
-	for (int i = 0; i < (int)vertices.size(); ++i) {
-		int j = (i + 1) % vertices.size();
+	for (std::size_t i = 0; i < vertices.size(); ++i) {
+		std::size_t j = (i + 1) % vertices.size();
 
 		// 1. remove all purely horizontal edges
 		if ((int)vertices[i].y == (int)vertices[j].y)
@@ -275,7 +266,7 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 		// it is gonna hold only the relevant edges for the current scanline
 		aet.update(edges, scanline);
 
-		std::vector<Edge> curr_edges = aet.active_edges;
+		std::vector<Edge>& curr_edges = aet.active_edges;
 
 		// sort by xIntersection from smallest to largest
 		std::sort(curr_edges.begin(), curr_edges.end(),
