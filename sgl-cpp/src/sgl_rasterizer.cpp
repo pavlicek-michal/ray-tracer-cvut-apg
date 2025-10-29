@@ -80,14 +80,14 @@ struct Edge {
 
 	Edge(float x1, float x2, float y1, float y2) {
 		if (y1 < y2) {
-			yUpper = (int)ceil(y2);
+			yUpper = (int)y2;
 			// apply edge shortening
-			yLower = (int)ceil(y1);
+			yLower = (int)y1;
 			xStep = (x2 - x1) / (y2 - y1); // inverse of slope
 			xIntersection = x2;
 		} else {
-			yUpper = (int)ceil(y1);
-			yLower = (int)ceil(y2);
+			yUpper = (int)y1;
+			yLower = (int)y2;
 			xStep = (x1 - x2) / (y1 - y2);
 			xIntersection = x1;
 		}
@@ -139,13 +139,14 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 
 	// find all edges
 	std::vector<Edge> edges;
-	int yMax = (int)ceil(vertices[0].y);
+	int yMax = (int)vertices[0].y;
 	int yMin = yMax;
+
 	for (int i = 0; i < (int)vertices.size(); ++i) {
 		int j = (i + 1) % vertices.size();
 
 		// 1. remove all purely horizontal edges
-		if (vertices[i].y == vertices[j].y)
+		if ((int)vertices[i].y == (int)vertices[j].y)
 			continue;
 
 		// 2. Create Edge DS (Y_upper, Y_lower, X_step, X_intersection)
@@ -189,10 +190,10 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 		}
 
 		// for each pair of edges
-		for (int i = 0; i <= curr_edges.size(); i += 2) {
+		for (int i = 0; i < curr_edges.size(); i += 2) {
 			// fill the pixels in between them
-			int xStart = (int)ceil(curr_edges[i].xIntersection);
-			int xEnd = (int)floor(curr_edges[i + 1].xIntersection);
+			int xStart = (int)curr_edges[i].xIntersection;
+			int xEnd = (int)curr_edges[i + 1].xIntersection;
 
 			for (int x = xStart; x < xEnd; ++x) {
 				putPixel(ctx, x, scanline);

@@ -9,7 +9,10 @@
       "cwd": "${workspaceFolder}",
       "stopOnEntry": false,
       "args": [],
-      "runInTerminal": true
+      "runInTerminal": true,
+      "preLaunchBuild": true,
+      "buildSystem": "cmake",
+      "buildDir": "${workspaceFolder}/build"
     }
   ]
 }
