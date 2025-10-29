@@ -37,7 +37,7 @@ static inline void putPixelUnsafe(SGLContext& ctx, const int x,
 }
 
 static inline void putPixelWithDepth(SGLContext& ctx, const int x, const int y,
-	const int z) noexcept {
+	const float z) noexcept {
 
 	int idx = y * ctx.width + x;
 	if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
