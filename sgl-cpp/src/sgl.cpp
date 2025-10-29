@@ -101,6 +101,7 @@ int sglCreateContext(int width, int height) {
 
 		ctx.colorBuffer.resize(width * height * 3);
 		ctx.depthBuffer.resize(width * height);
+		std::fill(ctx.depthBuffer.begin(), ctx.depthBuffer.end(), INFINITY);
 		ctx.clearColor = {0, 0, 0};
 		ctx.modelViewStack.push(IDENTITY);
 		ctx.projectionStack.push(IDENTITY);
@@ -567,7 +568,30 @@ void sglRotate2D(float angle, float centerx, float centery) {
 	sglTranslate(-centerx, -centery, 0);
 }
 
-void sglRotateY(float angle) {}
+void sglRotateY(float angle) {
+	// called between sglBegin/sglEnd
+	if (sgl_state.isDrawing) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	// no context has been allocated yet
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+
+	float c = cosf(angle);
+	float s = sinf(angle);
+
+	Matrix rotation = IDENTITY;
+
+	rotation[0] = c;
+	rotation[2] = s;
+	rotation[8] = -s;
+	rotation[10] = c;
+
+	sglMultMatrix(rotation.getPointer());
+}
 
 void sglOrtho(float left, float right, float bottom, float top, float near,
               float far) {

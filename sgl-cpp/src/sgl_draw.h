@@ -42,7 +42,7 @@ static inline void putPixelWithDepth(SGLContext& ctx, const int x, const int y,
 	int idx = y * ctx.width + x;
 	if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
 		return;
-	if (z <= ctx.depthBuffer[idx]) {
+	if (z < ctx.depthBuffer[idx] || !ctx.depthTest) {
 		int colorIndex = idx * 3;
 		ctx.colorBuffer[colorIndex] = sgl_state.currentColor[0];
 		ctx.colorBuffer[colorIndex + 1] = sgl_state.currentColor[1];
