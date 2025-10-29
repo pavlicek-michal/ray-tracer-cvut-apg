@@ -81,9 +81,8 @@ struct Edge {
 	Edge(float x1, float x2, float y1, float y2) {
 		if (y1 < y2) {
 			yUpper = (int)y2;
-			// apply edge shortening
 			yLower = (int)y1;
-			xStep = (x2 - x1) / (y2 - y1); // inverse of slope
+			xStep = (x2 - x1) / (y2 - y1);
 			xIntersection = x2;
 		} else {
 			yUpper = (int)y1;
@@ -113,6 +112,7 @@ struct AET // Active Edge Table
 		active_edges.erase(std::remove_if(active_edges.begin(),
 		                                  active_edges.end(),
 		                                  [scanline](const Edge& e) {
+											  //edge shortening
 			                                  return e.yLower == scanline;
 		                                  }),
 		                   active_edges.end());
@@ -169,7 +169,7 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 
 	// ifwjiwf
 	AET aet;
-	for (int scanline = yMax; scanline > yMin; --scanline) {
+	for (int scanline = yMax; scanline >= yMin; --scanline) {
 		// updates the Active Edge Table for the current scanline
 		// it is gonna hold only the relevant edges for the current scanline
 		aet.update(edges, scanline);
@@ -192,8 +192,8 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 		// for each pair of edges
 		for (int i = 0; i < curr_edges.size(); i += 2) {
 			// fill the pixels in between them
-			int xStart = (int)curr_edges[i].xIntersection;
-			int xEnd = (int)curr_edges[i + 1].xIntersection;
+			int xStart = round(curr_edges[i].xIntersection);
+			int xEnd = round(curr_edges[i + 1].xIntersection);
 
 			for (int x = xStart; x < xEnd; ++x) {
 				putPixel(ctx, x, scanline);
