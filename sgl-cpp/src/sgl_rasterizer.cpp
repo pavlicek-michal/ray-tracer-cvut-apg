@@ -65,22 +65,34 @@ void ellipse(SGLContext& ctx, float x, float y, float z, float a, float b) {
 	}
 
 	applyMVPtoVertices(ctx, vertices);
-	
-	if (ctx.currentAreaMode == SGL_FILL) {
-		fill(ctx, vertices);
-	}
 
-	Vector& previous = vertices.front();
-	for (std::size_t i = 1; i < vertices.size(); ++i) {
-		auto& v = vertices[i];
-		drawLine(ctx, previous.x, previous.y, v.x, v.y);
-		previous = v;
+		switch (ctx.currentAreaMode) {
+	case SGL_FILL: {
+
+		SGLRasterizer::fill(ctx, vertices);
+		break;
+	}
+	case SGL_LINE: {
+		Vector& previous = vertices.front();
+		for (std::size_t i = 1; i < vertices.size(); ++i) {
+			auto& v = vertices[i];
+			drawLine(ctx, previous.x, previous.y, v.x, v.y);
+			previous = v;
+		}
+		break;
+	}
+	case SGL_POINT:
+		for (const auto& v : vertices) {
+			putPixel(ctx, v.x, v.y);
+		}
 	}
 };
 
 // new
 void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
          float to) {
+
+
 	// if delta is negative (crossed the x axix), we want to draw the smaller
 	// part
 	float delta = to - from;
@@ -109,20 +121,33 @@ void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
 
 	applyMVPtoVertices(ctx, vertices);
 
-	// Draw the connected line segments
-	Vector prev = vertices.front();
-	for (std::size_t i = 1; i < vertices.size(); ++i) {
-		const auto& v = vertices[i];
-		drawLine(ctx, prev.x, prev.y, v.x, v.y);
-		prev = v;
-	}
-	Vector center = {x, y, z, 1};
-	applyMVPtoVertex(ctx, center);
+	switch (ctx.currentAreaMode) {
+	case SGL_FILL: {
 
-	vertices.push_back(center);
-	if (ctx.currentAreaMode == SGL_FILL) {
-		fill(ctx, vertices);
+		Vector center = {x, y, z, 1};
+		applyMVPtoVertex(ctx, center);
+		vertices.push_back(center);
+		SGLRasterizer::fill(ctx, vertices);
+		break;
 	}
+	case SGL_LINE: {
+		Vector prev = vertices.front();
+		for (std::size_t i = 1; i < vertices.size(); ++i) {
+			const auto& v = vertices[i];
+			drawLine(ctx, prev.x, prev.y, v.x, v.y);
+			prev = v;
+		}
+		break;
+	}
+	case SGL_POINT: {
+
+		for (const auto& v : vertices) {
+			putPixel(ctx, v.x, v.y);
+		}
+		break;
+	}
+	}
+
 };
 
 void triangles(SGLContext& ctx, const std::vector<Vector>& vertices) {
