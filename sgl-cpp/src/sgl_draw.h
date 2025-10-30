@@ -37,7 +37,7 @@ static inline void putPixelUnsafe(SGLContext& ctx, const int x,
 }
 
 static inline void putPixelWithDepth(SGLContext& ctx, const int x, const int y,
-	const float z) noexcept {
+                                     const float z) noexcept {
 
 	int idx = y * ctx.width + x;
 	if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
@@ -95,12 +95,14 @@ static inline void circleBresenham(SGLContext& ctx, int sx, int sy,
 	while (x <= y) {
 		// using 8-way symmetry
 
-		if (ctx.currentAreaMode == SGL_FILL) {
+		switch (ctx.currentAreaMode) {
+		case SGL_FILL:
 			drawLine(ctx, sx - x, sy + y, sx + x, sy + y);
 			drawLine(ctx, sx - x, sy - y, sx + x, sy - y);
 			drawLine(ctx, sx - y, sy + x, sx + y, sy + x);
 			drawLine(ctx, sx - y, sy - x, sx + y, sy - x);
-		} else {
+			break;
+		case SGL_LINE:
 			putPixel(ctx, sx + x, sy + y);
 			putPixel(ctx, sx + x, sy - y);
 			putPixel(ctx, sx - x, sy + y);
@@ -109,6 +111,12 @@ static inline void circleBresenham(SGLContext& ctx, int sx, int sy,
 			putPixel(ctx, sx + y, sy - x);
 			putPixel(ctx, sx - y, sy + x);
 			putPixel(ctx, sx - y, sy - x);
+		case SGL_POINT:
+			putPixel(ctx, sx, sy);
+			break;
+
+		default:
+			break;
 		}
 
 		if (p > 0) {
