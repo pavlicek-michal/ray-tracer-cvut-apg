@@ -111,10 +111,10 @@ static inline void circleBresenham(SGLContext& ctx, int sx, int sy,
 		switch (ctx.currentAreaMode) {
 		case SGL_FILL:
 			// finds the points on y line and draws a straight line between them
-			drawLine(ctx, sx - x, sy + y, sx + x, sy + y);
-			drawLine(ctx, sx - x, sy - y, sx + x, sy - y);
-			drawLine(ctx, sx - y, sy + x, sx + y, sy + x);
-			drawLine(ctx, sx - y, sy - x, sx + y, sy - x);
+			drawVerticalLine(ctx, sx - x, sx + x, sy + y);
+			drawVerticalLine(ctx, sx - x, sx + x, sy - y);
+			drawVerticalLine(ctx, sx - y, sx + y, sy + x);
+			drawVerticalLine(ctx, sx - y, sx + y, sy - x);
 			break;
 		case SGL_LINE:
 			putPixel(ctx, sx + x, sy + y);
