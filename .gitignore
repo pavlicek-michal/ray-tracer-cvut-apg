@@ -1050,3 +1050,6 @@ dkms.conf
 *.uf2
 # Raspberry Pi Pico disassembler file
 *.dis
+
+# vscode settings
+.vscode/*
