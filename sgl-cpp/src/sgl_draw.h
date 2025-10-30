@@ -79,6 +79,20 @@ static inline void drawLine(SGLContext& ctx, int x0, int y0, int x1, int y1) {
 	}
 }
 
+// used for filling a circle, where a simple vertical line is all thats needed
+static inline void drawVerticalLine(SGLContext& ctx, int x0, int x1, int y) {
+	if (y < 0 || y >= ctx.height)
+		return;
+
+	if (x0 > x1)
+		std::swap(x0, x1);
+
+	for (int x = std::max(x0, 0); x < std::min(x1, ctx.width); x++) {
+		// we checked that we are within the bounds, can use unsafe
+		putPixelUnsafe(ctx, x, y);
+	}
+}
+
 /// @brief Draws a circle using Bresenham's circle algorithm
 /// @param sx center x
 /// @param sy center y
@@ -94,9 +108,9 @@ static inline void circleBresenham(SGLContext& ctx, int sx, int sy,
 
 	while (x <= y) {
 		// using 8-way symmetry
-
 		switch (ctx.currentAreaMode) {
 		case SGL_FILL:
+			// finds the points on y line and draws a straight line between them
 			drawLine(ctx, sx - x, sy + y, sx + x, sy + y);
 			drawLine(ctx, sx - x, sy - y, sx + x, sy - y);
 			drawLine(ctx, sx - y, sy + x, sx + y, sy + x);

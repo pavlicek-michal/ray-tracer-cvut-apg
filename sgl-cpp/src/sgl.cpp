@@ -353,7 +353,7 @@ void sglEllipse(float x, float y, float z, float a, float b) {
 	}
 
 	auto& ctx = _contexts[_currentContext];
-	SGLRasterizer::ellipse(ctx, x, y , z, a ,b);
+	SGLRasterizer::ellipse(ctx, x, y, z, a, b);
 }
 
 void sglArc(float x, float y, float z, float radius, float from, float to) {
@@ -652,6 +652,7 @@ void sglFrustum(float left, float right, float bottom, float top, float near,
 		return;
 	}
 
+	// use standard frustum matrix from apg slides
 	Matrix identity;
 	identity[0] = (2.0f * near) / (right - left);
 	identity[5] = (2.0f * near) / (top - bottom);

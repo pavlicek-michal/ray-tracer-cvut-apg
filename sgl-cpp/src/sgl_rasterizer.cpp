@@ -3,10 +3,10 @@
 #include "sgl_rasterizer.h"
 #include "sgl_draw.h"
 #include "sgl_state.h"
-#include <sgl_transform.h>
 #include <algorithm>
-#include <iostream>
 #include <cmath>
+#include <iostream>
+#include <sgl_transform.h>
 
 namespace SGLRasterizer {
 
@@ -66,7 +66,7 @@ void ellipse(SGLContext& ctx, float x, float y, float z, float a, float b) {
 
 	applyMVPtoVertices(ctx, vertices);
 
-		switch (ctx.currentAreaMode) {
+	switch (ctx.currentAreaMode) {
 	case SGL_FILL: {
 
 		SGLRasterizer::fill(ctx, vertices);
@@ -143,7 +143,6 @@ void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
 		break;
 	}
 	}
-
 };
 
 void triangles(SGLContext& ctx, const std::vector<Vector>& vertices) {
@@ -171,10 +170,15 @@ void triangles(SGLContext& ctx, const std::vector<Vector>& vertices) {
 	}
 }
 
+// struct for AET algorithm
+// it represents one edge of the polygon
 struct Edge {
+	// the vertical bounds of the edge
 	int yUpper, yLower;
+	// how much x changes per scanline and the current x intersection
 	float xStep, xIntersection;
-	float zStep, zUpper; 
+	// how much z changes per scanline and the current z at upper y
+	float zStep, zUpper;
 
 	Edge(const Vector& v_start, const Vector& v_end) {
 		const Vector* top = &v_start;
@@ -189,10 +193,11 @@ struct Edge {
 		xIntersection = top->x;
 		zUpper = top->z;
 
+		// calculate steps
 		float dy = top->y - bottom->y;
 		if (dy > 0) {
 			xStep = (top->x - bottom->x) / dy;
-			zStep = (top->z - bottom->z) / dy; 
+			zStep = (top->z - bottom->z) / dy;
 		} else {
 			xStep = 0;
 			zStep = 0;
@@ -202,10 +207,8 @@ struct Edge {
 
 struct AET // Active Edge Table
 {
+	// holds all the edges that in the current scanline are active
 	std::vector<Edge> active_edges;
-
-	// constructor
-	AET() {}
 
 	// update function for each scanline
 	void update(std::vector<Edge>& globalEdges, int scanline) {
@@ -219,7 +222,7 @@ struct AET // Active Edge Table
 		active_edges.erase(std::remove_if(active_edges.begin(),
 		                                  active_edges.end(),
 		                                  [scanline](const Edge& e) {
-											  //edge shortening
+			                                  // edge shortening
 			                                  return e.yLower == scanline;
 		                                  }),
 		                   active_edges.end());
@@ -232,7 +235,6 @@ struct AET // Active Edge Table
 				active_edges.push_back(e);
 			}
 		}
-
 	}
 };
 
@@ -268,7 +270,6 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 	std::sort(edges.begin(), edges.end(),
 	          [](const Edge& a, const Edge& b) { return a.yUpper > b.yUpper; });
 
-	// ifwjiwf
 	AET aet;
 	for (int scanline = yMax; scanline >= yMin; --scanline) {
 		// updates the Active Edge Table for the current scanline
