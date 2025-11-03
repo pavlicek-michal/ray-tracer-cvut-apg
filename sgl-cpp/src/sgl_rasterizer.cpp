@@ -1,4 +1,3 @@
-
 #define _USE_MATH_DEFINES
 #include "sgl_rasterizer.h"
 #include "sgl_draw.h"
@@ -170,14 +169,9 @@ void triangles(SGLContext& ctx, const std::vector<Vector>& vertices) {
 	}
 }
 
-// struct for AET algorithm
-// it represents one edge of the polygon
 struct Edge {
-	// the vertical bounds of the edge
 	int yUpper, yLower;
-	// how much x changes per scanline and the current x intersection
 	float xStep, xIntersection;
-	// how much z changes per scanline and the current z at upper y
 	float zStep, zUpper;
 
 	Edge(const Vector& v_start, const Vector& v_end) {
@@ -205,59 +199,96 @@ struct Edge {
 	}
 };
 
-struct AET // Active Edge Table
-{
-	// holds all the edges that in the current scanline are active
+
+template <bool WithDepth>
+void fillLoop(SGLContext& ctx, const std::vector<Edge>& edges, int yMax,
+              int yMin, size_t& globalEdgeIndex) {
+
 	std::vector<Edge> active_edges;
+	active_edges.reserve(edges.size()); // Reserve space for performance
 
-	// update function for each scanline
-	void update(std::vector<Edge>& globalEdges, int scanline) {
-		removeIncactiveEdges(scanline);
-
-		updateActiveEdges(globalEdges, scanline);
-	}
-
-	void removeIncactiveEdges(int scanline) {
-		// remove edges where yLower == scanline
+	for (int scanline = yMax; scanline >= yMin; --scanline) {
 		active_edges.erase(std::remove_if(active_edges.begin(),
 		                                  active_edges.end(),
 		                                  [scanline](const Edge& e) {
-			                                  // edge shortening
 			                                  return e.yLower == scanline;
 		                                  }),
 		                   active_edges.end());
-	}
 
-	void updateActiveEdges(const std::vector<Edge>& globalEdges, int scanline) {
-		// add edges from global edge table where yUpper == scanline
-		for (const auto& e : globalEdges) {
-			if (e.yUpper == scanline) {
-				active_edges.push_back(e);
+		while (globalEdgeIndex < edges.size() &&
+		       edges[globalEdgeIndex].yUpper == scanline) {
+			active_edges.push_back(edges[globalEdgeIndex]);
+			globalEdgeIndex++;
+		}
+
+		std::sort(active_edges.begin(), active_edges.end(),
+		          [](const Edge& a, const Edge& b) {
+			          return a.xIntersection < b.xIntersection;
+		          });
+
+		if (active_edges.size() % 2 != 0) {
+			// something went wrong, edges should be in pairs
+			std::cerr << "Error: odd number of edges at scanline " << scanline
+			          << "\n";
+			continue;
+		}
+
+		for (size_t i = 0; i + 1 < active_edges.size(); i += 2) {
+			const Edge& start_edge = active_edges[i];
+			const Edge& end_edge = active_edges[i + 1];
+
+			int xStart = (int)(start_edge.xIntersection);
+			int xEnd = (int)end_edge.xIntersection;
+
+			if constexpr (WithDepth) {
+				float zStart = start_edge.zUpper;
+				float zEnd = end_edge.zUpper;
+				float span_width = (float)(xEnd - xStart);
+
+				float z_step_x = 0.0f;
+				if (span_width > 0) {
+					z_step_x = (zEnd - zStart) / span_width;
+				}
+
+				float current_z = zStart;
+
+				for (int x = xStart; x <= xEnd; ++x) {
+					putPixelWithDepth(ctx, x, scanline, current_z);
+					current_z += z_step_x;
+				}
+
+			} else {
+				for (int x = xStart; x <= xEnd; ++x) {
+					putPixel(ctx, x, scanline);
+				}
 			}
 		}
+
+		for (auto& e : active_edges) {
+			e.xIntersection -= e.xStep;
+			e.zUpper -= e.zStep;
+		}
 	}
-};
+}
 
 void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 	// implementing the scanline algorithm from APG slides
 
 	// find all edges
-	std::vector<Edge> edges;
+	std::vector<Edge> edges; // This is our Edge Table (ET)
 	int yMax = (int)vertices[0].y;
 	int yMin = yMax;
 
 	for (std::size_t i = 0; i < vertices.size(); ++i) {
 		std::size_t j = (i + 1) % vertices.size();
 
-		// 1. remove all purely horizontal edges
+		// remove all purely horizontal edges
 		if ((int)vertices[i].y == (int)vertices[j].y)
 			continue;
 
-		// 2. Create Edge DS (Y_upper, Y_lower, X_step, X_intersection)
 		Edge e = Edge{vertices[i], vertices[j]};
 		edges.push_back(e);
 
-		// 3. find global Ymax and Ymin
 		if (e.yUpper > yMax) {
 			yMax = e.yUpper;
 		}
@@ -266,61 +297,15 @@ void fill(SGLContext& ctx, const std::vector<Vector>& vertices) {
 		}
 	}
 
-	// sort by Y_upper from largest to smallest
 	std::sort(edges.begin(), edges.end(),
 	          [](const Edge& a, const Edge& b) { return a.yUpper > b.yUpper; });
 
-	AET aet;
-	for (int scanline = yMax; scanline >= yMin; --scanline) {
-		// updates the Active Edge Table for the current scanline
-		// it is gonna hold only the relevant edges for the current scanline
-		aet.update(edges, scanline);
+	size_t globalEdgeIndex = 0;
 
-		std::vector<Edge>& curr_edges = aet.active_edges;
-
-		// sort by xIntersection from smallest to largest
-		std::sort(curr_edges.begin(), curr_edges.end(),
-		          [](const Edge& a, const Edge& b) {
-			          return a.xIntersection < b.xIntersection;
-		          });
-
-		if (curr_edges.size() % 2 != 0) {
-			// something went wrong, edges should be in pairs
-			std::cerr << "Error: odd number of edges at scanline " << scanline
-			          << "\n";
-			continue;
-		}
-
-		// for each pair of edges
-		for (size_t i = 0; i + 1 < curr_edges.size(); i += 2) {
-			const Edge& start_edge = curr_edges[i];
-			const Edge& end_edge = curr_edges[i + 1];
-
-			int xStart = (int)(start_edge.xIntersection);
-			int xEnd = (int)end_edge.xIntersection;
-
-			// Get Z values at the start and end of the span for this scanline
-			float zStart = start_edge.zUpper;
-			float zEnd = end_edge.zUpper;
-
-			float span_width = (float)(xEnd - xStart);
-
-			// For each pixel in the horizontal span
-			for (int x = xStart; x <= xEnd; ++x) {
-				// Linearly interpolate the Z value across the span
-				float t =
-				    (span_width > 0) ? ((float)(x - xStart) / span_width) : 0;
-				float interpolated_z = zStart + t * (zEnd - zStart);
-
-				putPixelWithDepth(ctx, x, scanline, interpolated_z);
-			}
-		}
-
-		// update xIntersection for each edge
-		for (auto& e : aet.active_edges) {
-			e.xIntersection -= e.xStep;
-			e.zUpper -= e.zStep;
-		}
+	if (ctx.depthTest) {
+		fillLoop<true>(ctx, edges, yMax, yMin, globalEdgeIndex);
+	} else {
+		fillLoop<false>(ctx, edges, yMax, yMin, globalEdgeIndex);
 	}
 }
 
