@@ -100,8 +100,6 @@ int sglCreateContext(int width, int height) {
 		ctx.height = height;
 
 		ctx.colorBuffer.resize(width * height * 3);
-		ctx.depthBuffer.resize(width * height);
-		std::fill(ctx.depthBuffer.begin(), ctx.depthBuffer.end(), INFINITY);
 		ctx.clearColor = {0, 0, 0};
 		ctx.modelViewStack.push(IDENTITY);
 		ctx.projectionStack.push(IDENTITY);
@@ -212,7 +210,7 @@ void sglClear(unsigned what) {
 			buffer[i + 2] = b;
 		}
 	}
-	if (what & SGL_DEPTH_BUFFER_BIT) {
+	if (what & SGL_DEPTH_BUFFER_BIT && ctx.depthTest) {
 		std::fill(ctx.depthBuffer.begin(), ctx.depthBuffer.end(), INFINITY);
 	}
 }
@@ -769,6 +767,8 @@ void sglEnable(sglEEnableFlags cap) {
 	SGLContext& ctx = _contexts[_currentContext];
 	if (cap & SGL_DEPTH_TEST) {
 		ctx.depthTest = true;
+		ctx.depthBuffer.resize(ctx.width * ctx.height);
+		std::fill(ctx.depthBuffer.begin(), ctx.depthBuffer.end(), INFINITY);
 	}
 }
 
@@ -792,6 +792,7 @@ void sglDisable(sglEEnableFlags cap) {
 	SGLContext& ctx = _contexts[_currentContext];
 	if (cap & SGL_DEPTH_TEST) {
 		ctx.depthTest = false;
+		ctx.depthBuffer.resize(0);
 	}
 }
 
