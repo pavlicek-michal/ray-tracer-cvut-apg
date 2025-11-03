@@ -19,9 +19,10 @@ static inline int pixelIndex(int x, int y, int width) {
     The coordinates (0,0) correspond to the bottom-left corner of the buffer.
 */
 static inline void putPixel(SGLContext& ctx, int x, int y) {
-	int idx = pixelIndex(x, y, ctx.width);
-	if (idx < 0 || idx > ctx.width * ctx.height * 3 - 3)
+	if (x < 0 || x >= ctx.width || y < 0 || y >= ctx.height) {
 		return;
+	}
+	int idx = pixelIndex(x, y, ctx.width);
 	ctx.colorBuffer[idx] = sgl_state.currentColor[0];
 	ctx.colorBuffer[idx + 1] = sgl_state.currentColor[1];
 	ctx.colorBuffer[idx + 2] = sgl_state.currentColor[2];
@@ -59,12 +60,30 @@ static inline void putPixelWithDepth(SGLContext& ctx, const int x, const int y,
     The coordinates (0,0) correspond to the bottom-left corner of the buffer.
 */
 static inline void drawLine(SGLContext& ctx, int x0, int y0, int x1, int y1) {
+	// if we are sure we are in viewport, we can use putPixelUnsafe for speed
+	// else we have to use putPixel which checks bounds
+	void (*putPixelFunc)(SGLContext&, int, int) = &::putPixelUnsafe;
+
+	// check if both points are not inside (if they are, we can hapily draw!)
+	if (!((x0 >= 0 && x0 < ctx.width && y0 >= 0 && y0 < ctx.height) &&
+	      (x1 >= 0 && x1 < ctx.width && y1 >= 0 && y1 < ctx.height))) {
+		// check if both point are off the screen at the same side
+		if ((x0 < 0 && x1 < 0) || (x0 >= ctx.width && x1 >= ctx.width) ||
+		    (y0 < 0 && y1 < 0) || (y0 >= ctx.height && y1 >= ctx.height)) {
+			return;
+		}
+
+		// else, we just accept that we have to check the pixel bounds and use
+		// putPixel
+		putPixelFunc = &::putPixel;
+	}
+
 	int dx = abs(x1 - x0), sx = x0 < x1 ? 1 : -1;
 	int dy = -abs(y1 - y0), sy = y0 < y1 ? 1 : -1;
 	int err = dx + dy, e2;
 
 	while (true) {
-		putPixelUnsafe(ctx, x0, y0);
+		putPixelFunc(ctx, x0, y0);
 		if (x0 == x1 && y0 == y1)
 			break;
 		e2 = 2 * err;
