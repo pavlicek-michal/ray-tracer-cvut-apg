@@ -41,10 +41,6 @@ void lineLoop(SGLContext& ctx, const std::vector<Vector>& vertices) {
 		         (int)vertices[(i + 1) % vertices.size()].y);
 }
 
-// new
-void circle(SGLContext& ctx, float x, float y, float z, float radius) {};
-
-// new
 void ellipse(SGLContext& ctx, float x, float y, float z, float a, float b) {
 	const int N = 40;
 	float step = 2 * M_PI / N;

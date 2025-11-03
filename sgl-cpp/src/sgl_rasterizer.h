@@ -25,19 +25,40 @@ void lineStrip(SGLContext& ctx, const std::vector<Vector>& vertices);
 */
 void lineLoop(SGLContext& ctx, const std::vector<Vector>& vertices);
 
-// new
-void circle(SGLContext& ctx, float x, float y, float z, float radius);
 
-// new
+/**
+     Rasterizes a filled, line, or point ellipse.
+     Tessellates the ellipse into a polygon and calls the appropriate
+     rasterizer (fill, lineLoop, or points) based on the current area mode.
+  */
 void ellipse(SGLContext& ctx, float x, float y, float z, float a, float b);
 
-// new
+/**
+     Rasterizes a filled, line, or point arc (pie slice).
+     Tessellates the arc into a polygon (with the center) and calls
+     the appropriate rasterizer (fill, lineStrip, or points) based
+     on the current area mode.
+  */
 void arc(SGLContext& ctx, float x, float y, float z, float radius, float from,
          float to);
 
-// new
+/**
+     Rasterizes triangles from a list of vertices.
+     Processes vertices in groups of three. For each triangle,
+     it calls the appropriate rasterizer (drawFilledTriangle, drawLine, or
+   putPixel) based on the current area mode.
+  */
 void triangles(SGLContext& ctx, const std::vector<Vector>& vertices);
+
+/**
+     Rasterizes a filled, line, or point polygon.
+     Calls the appropriate rasterizer (fill, lineLoop, or points)
+     based on the current area mode.
+  */
 void polygon(SGLContext& ctx, const std::vector<Vector>& vertices);
 
+/**
+     Fills a polygon using an optimized scanline algorithm.
+  */
 void fill(SGLContext& ctx, const std::vector<Vector>& vertices);
 } // namespace SGLRasterizer
