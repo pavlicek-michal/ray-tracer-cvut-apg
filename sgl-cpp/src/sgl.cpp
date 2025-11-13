@@ -814,7 +814,41 @@ void sglMaterial(const float r, const float g, const float b, const float kd,
 void sglPointLight(const float x, const float y, const float z, const float r,
                    const float g, const float b) {}
 
-void sglRayTraceScene() {}
+void sglRayTraceScene() {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+
+	// We need to calc the inverse of MVP to get the pixel in NDC to the World
+	Matrix MVP = ctx.projectionStack.top() * ctx.modelViewStack.top();
+	Matrix inverseMVP = MVP.inverse();
+
+	// Camera also has to be put to World
+	Matrix inverseMV = ctx.modelViewStack.top().inverse();
+	Vector cameraPos = inverseMV * Vector{0, 0, 0, 1.0f};
+
+	// loop through each pixel of the screen
+	int width = ctx.width;
+	int height = ctx.height;
+	float ndcX, ndcY, ndcZ = -1;
+	for (int x = 0; x < width; x++) {
+		ndcX = (float)x / (float)width * 2 - 1;
+		for (int y = 0; y < height; y++) {
+			ndcY = (float)y / (float)height * 2 - 1;
+
+			Vector ndc = {ndcX, ndcY, ndcZ, 1.0f};
+			Vector pixelWorldPos = inverseMVP * ndc;
+			pixelWorldPos.x /= pixelWorldPos.w;
+			pixelWorldPos.y /= pixelWorldPos.w;
+			pixelWorldPos.z /= pixelWorldPos.w;
+
+			// get the vector from camera through the pixel
+			Vector dir = (pixelWorldPos - cameraPos).normalize();
+		}
+	}
+}
 
 void sglRasterizeScene() {}
 
