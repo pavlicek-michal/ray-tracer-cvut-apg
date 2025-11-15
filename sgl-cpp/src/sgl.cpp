@@ -829,6 +829,12 @@ void sglRayTraceScene() {
 	Matrix inverseMV = ctx.modelViewStack.top().inverse();
 	Vector cameraPos = inverseMV * Vector{0, 0, 0, 1.0f};
 
+	// TODO: REMOVE this temp circle, should use some sort of list of all
+	// objects in the scene
+	Vector sphereCenter = {0.0f, 0.0f, 0.0f, 1.0f};
+	float sphereRadius = 1.0f;
+	float sphereRadiusSq = sphereRadius * sphereRadius;
+
 	// loop through each pixel of the screen
 	int width = ctx.width;
 	int height = ctx.height;
@@ -846,6 +852,50 @@ void sglRayTraceScene() {
 
 			// get the vector from camera through the pixel
 			Vector dir = (pixelWorldPos - cameraPos).normalize();
+
+			// sphere eq: (P - C)**2 = r**2
+			// ray eq: P = O + tD
+			// substitute ray P into sphere P
+			// ((O + tD) - C)**2 = r**2 | L = O - C
+			// rewrite into (L + tD) • (L + tD) = r**2
+			// L² + 2LtD + t² * D² = r², we want to find t from quadratic eq
+			// a = D² | b = 2LD | c = L² - r²
+			Vector L = cameraPos - sphereCenter;
+			float a = dot(dir, dir);
+			float b = 2 * dot(dir, L);
+			float c = dot(L, L) - sphereRadius * sphereRadius;
+
+			// solve the equation
+			float Det = b * b - 4 * a * c;
+			if (Det <= 0)
+				continue;
+
+			float t1 = (-b + std::sqrt(Det)) / (2 * a);
+			float t2 = (-b - std::sqrt(Det)) / (2 * a);
+
+			// now we want to find the smallest t greater than 0
+			float t_hit;
+			if (t1 > 0 && t2 > 0) {
+				t_hit = std::min(t1, t2);
+			} else if (t1 > 0) {
+				t_hit = t1;
+			} else if (t2 > 0) {
+				t_hit = t2;
+			} else {
+				t_hit = -1;
+			}
+
+			int index = (y * width + x) * 3;
+			if (t_hit >= 0) {
+				ctx.colorBuffer[index] = 1.0f;     // R
+				ctx.colorBuffer[index + 1] = 0.0f; // G
+				ctx.colorBuffer[index + 2] = 0.0f; // B
+			} else {
+				ctx.colorBuffer[index] = 0.0f;     // R
+				ctx.colorBuffer[index + 1] = 0.0f; // G
+				ctx.colorBuffer[index + 2] = 0.0f; // B
+			}
+			putPixel(ctx, x, y);
 		}
 	}
 }

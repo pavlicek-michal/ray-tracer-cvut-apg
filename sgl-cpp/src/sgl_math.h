@@ -32,6 +32,12 @@ struct Vector {
 	}
 };
 
+/// dot product
+inline float dot(const Vector& first, const Vector& second) {
+	return first.x * second.x + first.y * second.y + first.z * second.z +
+	       first.w * second.w;
+}
+
 /// 4x4 Matrix struct
 struct Matrix {
 	/// Matrix data stored column-by-column
