@@ -864,25 +864,32 @@ void sglRayTraceScene() {
 			float a = dot(dir, dir);
 			float b = 2 * dot(dir, L);
 			float c = dot(L, L) - sphereRadius * sphereRadius;
-
-			// solve the equation
 			float Det = b * b - 4 * a * c;
-			if (Det <= 0)
-				continue;
 
-			float t1 = (-b + std::sqrt(Det)) / (2 * a);
-			float t2 = (-b - std::sqrt(Det)) / (2 * a);
-
-			// now we want to find the smallest t greater than 0
 			float t_hit;
-			if (t1 > 0 && t2 > 0) {
-				t_hit = std::min(t1, t2);
-			} else if (t1 > 0) {
-				t_hit = t1;
-			} else if (t2 > 0) {
-				t_hit = t2;
+			if (Det < 0) {
+				continue;
+			} else if (Det == 0) {
+				float t = -b / (2 * a);
+				if (t > 0) {
+					t_hit = t;
+				} else {
+					t_hit = -1;
+				}
 			} else {
-				t_hit = -1;
+				float t1 = (-b + std::sqrt(Det)) / (2 * a);
+				float t2 = (-b - std::sqrt(Det)) / (2 * a);
+
+				// now we want to find the smallest t greater than 0
+				if (t1 > 0 && t2 > 0) {
+					t_hit = std::min(t1, t2);
+				} else if (t1 > 0) {
+					t_hit = t1;
+				} else if (t2 > 0) {
+					t_hit = t2;
+				} else {
+					t_hit = -1;
+				}
 			}
 
 			int index = (y * width + x) * 3;
