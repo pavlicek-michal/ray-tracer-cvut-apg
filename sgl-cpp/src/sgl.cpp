@@ -18,6 +18,8 @@
 #include "sgl_transform.h"
 #include <cmath>
 #include <iostream>
+#include <limits>
+#include <memory>
 #include <vector>
 
 // ---------------------------------------------------------------------------
@@ -800,16 +802,42 @@ void sglDisable(sglEEnableFlags cap) {
 // RayTracing oriented functions
 //---------------------------------------------------------------------------
 
-void sglBeginScene() {}
+void sglBeginScene() {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+
+	// clear objects from previous scene
+	ctx.objects.clear();
+}
 
 void sglEndScene() {}
 
 void sglSphere(const float x, const float y, const float z,
-               const float radius) {}
+               const float radius) {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+
+	ctx.objects.push_back(std::make_unique<Sphere>(
+	    Vector{x, y, z, 1.0f}, radius, ctx.currentMaterial));
+}
 
 void sglMaterial(const float r, const float g, const float b, const float kd,
                  const float ks, const float shine, const float T,
-                 const float ior) {}
+                 const float ior) {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+
+	ctx.currentMaterial = Material(r, g, b, kd, ks, shine, T, ior);
+}
 
 void sglPointLight(const float x, const float y, const float z, const float r,
                    const float g, const float b) {}
@@ -838,6 +866,7 @@ void sglRayTraceScene() {
 	// loop through each pixel of the screen
 	int width = ctx.width;
 	int height = ctx.height;
+
 	float ndcX, ndcY, ndcZ = -1;
 	for (int x = 0; x < width; x++) {
 		ndcX = (float)x / (float)width * 2 - 1;
@@ -853,56 +882,31 @@ void sglRayTraceScene() {
 			// get the vector from camera through the pixel
 			Vector dir = (pixelWorldPos - cameraPos).normalize();
 
-			// sphere eq: (P - C)**2 = r**2
-			// ray eq: P = O + tD
-			// substitute ray P into sphere P
-			// ((O + tD) - C)**2 = r**2 | L = O - C
-			// rewrite into (L + tD) • (L + tD) = r**2
-			// L² + 2LtD + t² * D² = r², we want to find t from quadratic eq
-			// a = D² | b = 2LD | c = L² - r²
-			Vector L = cameraPos - sphereCenter;
-			float a = dot(dir, dir);
-			float b = 2 * dot(dir, L);
-			float c = dot(L, L) - sphereRadius * sphereRadius;
-			float Det = b * b - 4 * a * c;
-
-			float t_hit;
-			if (Det < 0) {
-				continue;
-			} else if (Det == 0) {
-				float t = -b / (2 * a);
-				if (t > 0) {
-					t_hit = t;
-				} else {
-					t_hit = -1;
-				}
-			} else {
-				float t1 = (-b + std::sqrt(Det)) / (2 * a);
-				float t2 = (-b - std::sqrt(Det)) / (2 * a);
-
-				// now we want to find the smallest t greater than 0
-				if (t1 > 0 && t2 > 0) {
-					t_hit = std::min(t1, t2);
-				} else if (t1 > 0) {
-					t_hit = t1;
-				} else if (t2 > 0) {
-					t_hit = t2;
-				} else {
-					t_hit = -1;
+			// loop through all objects and find first intercept
+			float t_hit = std::numeric_limits<float>::max();
+			float t_temp;
+			Material* hitMaterial;
+			Ray ray;
+			ray.direction = dir;
+			ray.origin = cameraPos;
+			for (std::unique_ptr<Object>& object : ctx.objects) {
+				t_temp = object->intersect(ray);
+				if (t_temp >= 0) {
+					t_hit = std::min(t_hit, t_temp);
+					hitMaterial = object->getMaterial();
 				}
 			}
 
 			int index = (y * width + x) * 3;
-			if (t_hit >= 0) {
-				ctx.colorBuffer[index] = 1.0f;     // R
-				ctx.colorBuffer[index + 1] = 0.0f; // G
-				ctx.colorBuffer[index + 2] = 0.0f; // B
+			if (t_hit >= 0 && t_hit < std::numeric_limits<float>::max()) {
+				ctx.colorBuffer[index] = hitMaterial->r;
+				ctx.colorBuffer[index + 1] = hitMaterial->g;
+				ctx.colorBuffer[index + 2] = hitMaterial->b;
 			} else {
-				ctx.colorBuffer[index] = 0.0f;     // R
-				ctx.colorBuffer[index + 1] = 0.0f; // G
-				ctx.colorBuffer[index + 2] = 0.0f; // B
+				ctx.colorBuffer[index] = ctx.clearColor[0];
+				ctx.colorBuffer[index + 1] = ctx.clearColor[1];
+				ctx.colorBuffer[index + 2] = ctx.clearColor[2];
 			}
-			putPixel(ctx, x, y);
 		}
 	}
 }

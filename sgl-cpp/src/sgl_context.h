@@ -1,5 +1,7 @@
 #pragma once
 
+#include "sgl_raytracing.h"
+#include <memory>
 #include <sgl.h>
 #include <sgl_math.h>
 #include <stack>
@@ -44,4 +46,9 @@ struct SGLContext {
 
 		return p * mv;
 	}
+
+	// Ray Tracing
+	std::vector<std::unique_ptr<Object>> objects;
+	Material currentMaterial;
+	// TODO: add lights
 };
