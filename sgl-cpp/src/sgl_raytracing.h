@@ -1,10 +1,13 @@
 #include "sgl_math.h"
 #include <cmath>
 #include <memory>
+#include <optional>
 
 struct Ray {
 	Vector origin;
 	Vector direction;
+	float tMin = 0.001f;
+	float tMax = std::numeric_limits<float>::max();
 };
 
 struct PointLight {
@@ -95,4 +98,57 @@ class Sphere : public Object {
 
 		return -1;
 	}
+};
+
+class Triangle : public Object {
+  private:
+	Vector v0, v1, v2;
+	Vector normal;
+
+  public:
+	Triangle(const Vector& v0, const Vector& v1, const Vector& v2,
+	         const Material& mat)
+	    : Object(mat), v0(v0), v1(v1), v2(v2) {
+		Vector edge1 = v1 - v0;
+		Vector edge2 = v2 - v0;
+		normal = edge1.cross(edge2).normalize();
+	}
+
+	Vector getNormal(const Vector& point) const override { return normal; }
+
+	virtual float intersect(const Ray& ray) const override {
+		const float EPSILON = 1e-6f;
+		
+		float d = dot(normal, ray.direction);
+		 // Ray is parallel to triangle plane
+		if (std::abs(d) < EPSILON) return -1.0f;
+
+		float t = dot(normal, v0 - ray.origin) / d;
+		 // Intersection is behind the ray origin
+		if (t < 0) return -1.0f;
+
+		Vector P = ray.origin + (ray.direction * t);
+
+		// Edge 0
+		Vector edge0 = v1 - v0;
+		Vector vp0 = P - v0;
+		Vector C = edge0.cross(vp0);
+		if (dot(normal, C) < 0) return -1.0f;
+
+		// Edge 1
+		Vector edge1 = v2 - v1;
+		Vector vp1 = P - v1;
+		C = edge1.cross(vp1);
+		if (dot(normal, C) < 0) return -1.0f;
+
+		// Edge 2
+		Vector edge2 = v0 - v2;
+		Vector vp2 = P - v2;
+		C = edge2.cross(vp2);
+		if (dot(normal, C) < 0) return -1.0f;
+
+		return t;
+	}
+
+	
 };

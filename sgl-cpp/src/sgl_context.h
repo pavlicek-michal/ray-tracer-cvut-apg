@@ -57,5 +57,5 @@ struct SGLContext {
 	std::vector<std::unique_ptr<Object>> objects;
 	std::vector<PointLight> lights;
 	Material currentMaterial;
-	// TODO: add lights
+	bool inScene = false;
 };

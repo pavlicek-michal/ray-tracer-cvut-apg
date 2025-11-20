@@ -261,6 +261,26 @@ void sglEnd(void) {
 
 	SGLContext& ctx = _contexts[_currentContext];
 
+	// store geometry instead of rasterizing
+	if (ctx.inScene) {
+		if (sgl_state.type == SGL_POLYGON || sgl_state.type == SGL_TRIANGLES) {
+			// fan triangulation
+			if (sgl_state.vertices.size() >= 3) {
+				Vector& v0 = sgl_state.vertices[0];
+				for (size_t i = 1; i < sgl_state.vertices.size() - 1; ++i) {
+					Vector& v1 = sgl_state.vertices[i];
+					Vector& v2 = sgl_state.vertices[i + 1];
+					ctx.objects.push_back(std::make_unique<Triangle>(
+					    v0, v1, v2, ctx.currentMaterial));
+				}
+			}
+		}
+		// Reset state
+		sgl_state.vertices.clear();
+		sgl_state.isDrawing = false;
+		return;
+	}
+
 	applyMVPtoVertices(ctx, sgl_state.vertices);
 
 	switch (sgl_state.type) {
@@ -812,9 +832,17 @@ void sglBeginScene() {
 	// clear objects from previous scene
 	ctx.objects.clear();
 	ctx.lights.clear();
+	ctx.inScene = true;
 }
 
-void sglEndScene() {}
+void sglEndScene() {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+	ctx.inScene = false;
+}
 
 void sglSphere(const float x, const float y, const float z,
                const float radius) {
@@ -886,6 +914,7 @@ void sglRayTraceScene() {
 			pixelWorldPos.x /= pixelWorldPos.w;
 			pixelWorldPos.y /= pixelWorldPos.w;
 			pixelWorldPos.z /= pixelWorldPos.w;
+			pixelWorldPos.w = 1.0f;
 
 			// get the vector from camera through the pixel
 			Vector dir = (pixelWorldPos - cameraPos).normalize();
@@ -916,16 +945,12 @@ void sglRayTraceScene() {
 
 				float r = 0, g = 0, b = 0;
 
-				//ambient 0.1 of color
-				r += 0.1f * hitMaterial->r;
-				g += 0.1f * hitMaterial->g;
-				b += 0.1f * hitMaterial->b;
 
-				// Phong lighting
+				// Phong lighting, Ia = 0, so no ambient light
 				for (const auto& light : ctx.lights) {
 					Vector l = (light.position - p).normalize();
-					Vector reflection =
-					    (n * (2.0f * dot(n, l)) - l).normalize();
+					Vector reflection = (n * (2.0f * dot(n, l)) - l).normalize();
+					Vector v = (cameraPos - p).normalize();
 
 					// Diffuse
 					float diff = std::max(0.0f, dot(n, l));
@@ -934,8 +959,8 @@ void sglRayTraceScene() {
 					b += light.intensity.z * hitMaterial->kd * hitMaterial->b * diff;
 
 					// Specular
-					float spec =
-					    std::pow(std::max(0.0f, dot(reflection, v)), hitMaterial->shine);
+					float spec = std::pow(std::max(0.0f, dot(reflection, v)),
+					                      hitMaterial->shine);
 					r += light.intensity.x * hitMaterial->ks * spec;
 					g += light.intensity.y * hitMaterial->ks * spec;
 					b += light.intensity.z * hitMaterial->ks * spec;
