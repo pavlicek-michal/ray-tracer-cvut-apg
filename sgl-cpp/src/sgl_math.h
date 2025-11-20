@@ -1,5 +1,6 @@
 #pragma once
 #include <array>
+#include <cmath>
 
 /// Vector struct with 4 floats
 struct Vector {

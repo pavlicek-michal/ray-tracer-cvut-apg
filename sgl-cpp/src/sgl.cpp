@@ -893,12 +893,6 @@ void sglRayTraceScene() {
 	Matrix inverseMV = ctx.modelViewStack.top().inverse();
 	Vector cameraPos = inverseMV * Vector{0, 0, 0, 1.0f};
 
-	// TODO: REMOVE this temp circle, should use some sort of list of all
-	// objects in the scene
-	Vector sphereCenter = {0.0f, 0.0f, 0.0f, 1.0f};
-	float sphereRadius = 1.0f;
-	float sphereRadiusSq = sphereRadius * sphereRadius;
-
 	// loop through each pixel of the screen
 	int width = ctx.width;
 	int height = ctx.height;
