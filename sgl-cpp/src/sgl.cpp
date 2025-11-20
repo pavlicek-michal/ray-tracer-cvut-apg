@@ -811,6 +811,7 @@ void sglBeginScene() {
 
 	// clear objects from previous scene
 	ctx.objects.clear();
+	ctx.lights.clear();
 }
 
 void sglEndScene() {}
@@ -840,7 +841,14 @@ void sglMaterial(const float r, const float g, const float b, const float kd,
 }
 
 void sglPointLight(const float x, const float y, const float z, const float r,
-                   const float g, const float b) {}
+                   const float g, const float b) {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+	ctx.lights.push_back({{x, y, z, 1.0f}, {r, g, b, 0.0f}});
+}
 
 void sglRayTraceScene() {
 	if (_currentContext < 0) {
@@ -885,23 +893,57 @@ void sglRayTraceScene() {
 			// loop through all objects and find first intercept
 			float t_hit = std::numeric_limits<float>::max();
 			float t_temp;
-			Material* hitMaterial;
+			Material* hitMaterial = nullptr;
+			Object* hitObject = nullptr;
 			Ray ray;
 			ray.direction = dir;
 			ray.origin = cameraPos;
-			for (std::unique_ptr<Object>& object : ctx.objects) {
+			for (auto& object : ctx.objects) {
 				t_temp = object->intersect(ray);
-				if (t_temp >= 0) {
-					t_hit = std::min(t_hit, t_temp);
+				if (t_temp >= 0 && t_temp < t_hit) {
+					t_hit = t_temp;
 					hitMaterial = object->getMaterial();
+					hitObject = object.get();
 				}
 			}
 
 			int index = (y * width + x) * 3;
-			if (t_hit >= 0 && t_hit < std::numeric_limits<float>::max()) {
-				ctx.colorBuffer[index] = hitMaterial->r;
-				ctx.colorBuffer[index + 1] = hitMaterial->g;
-				ctx.colorBuffer[index + 2] = hitMaterial->b;
+			if (hitObject && t_hit < std::numeric_limits<float>::max()) {
+				Vector p = ray.origin + (ray.direction * t_hit);
+				p.w = 1.0f; // Ensure point has w=1
+				Vector n = hitObject->getNormal(p);
+				Vector v = (cameraPos - p).normalize();
+
+				float r = 0, g = 0, b = 0;
+
+				//ambient 0.1 of color
+				r += 0.1f * hitMaterial->r;
+				g += 0.1f * hitMaterial->g;
+				b += 0.1f * hitMaterial->b;
+
+				// Phong lighting
+				for (const auto& light : ctx.lights) {
+					Vector l = (light.position - p).normalize();
+					Vector reflection =
+					    (n * (2.0f * dot(n, l)) - l).normalize();
+
+					// Diffuse
+					float diff = std::max(0.0f, dot(n, l));
+					r += light.intensity.x * hitMaterial->kd * hitMaterial->r * diff;
+					g += light.intensity.y * hitMaterial->kd * hitMaterial->g * diff;
+					b += light.intensity.z * hitMaterial->kd * hitMaterial->b * diff;
+
+					// Specular
+					float spec =
+					    std::pow(std::max(0.0f, dot(reflection, v)), hitMaterial->shine);
+					r += light.intensity.x * hitMaterial->ks * spec;
+					g += light.intensity.y * hitMaterial->ks * spec;
+					b += light.intensity.z * hitMaterial->ks * spec;
+				}
+
+				ctx.colorBuffer[index] = std::min(1.0f, r);
+				ctx.colorBuffer[index + 1] = std::min(1.0f, g);
+				ctx.colorBuffer[index + 2] = std::min(1.0f, b);
 			} else {
 				ctx.colorBuffer[index] = ctx.clearColor[0];
 				ctx.colorBuffer[index + 1] = ctx.clearColor[1];

@@ -7,6 +7,11 @@ struct Ray {
 	Vector direction;
 };
 
+struct PointLight {
+	Vector position;
+	Vector intensity; // RGB
+};
+
 class Material {
   public:
 	float r;
@@ -35,6 +40,7 @@ class Object {
 	virtual ~Object() {}
 
 	virtual float intersect(const Ray& ray) const = 0;
+	virtual Vector getNormal(const Vector& point) const = 0;
 
 	Material* getMaterial() { return &material; }
 };
@@ -49,6 +55,10 @@ class Sphere : public Object {
 	Sphere(const Vector& center, float radius, Material material)
 	    : Object(material), center(center), radius(radius),
 	      radiusSq(radius * radius) {}
+
+	Vector getNormal(const Vector& point) const override {
+		return (point - center).normalize();
+	}
 
 	virtual float intersect(const Ray& ray) const override {
 		Vector L = ray.origin - center;

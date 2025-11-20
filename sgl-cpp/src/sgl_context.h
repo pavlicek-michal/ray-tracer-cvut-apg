@@ -37,8 +37,14 @@ struct SGLContext {
 	sglEAreaMode currentAreaMode;
 
 	// flags
-	bool depthTest;
-	bool isOrtho{};
+	bool depthTest = false;
+	bool isOrtho = false;
+
+	SGLContext() = default;
+	SGLContext(const SGLContext&) = delete;
+	SGLContext& operator=(const SGLContext&) = delete;
+	SGLContext(SGLContext&&) noexcept = default;
+	SGLContext& operator=(SGLContext&&) noexcept = default;
 
 	Matrix getMVPMatrix() {
 		Matrix& p = projectionStack.top();
@@ -49,6 +55,7 @@ struct SGLContext {
 
 	// Ray Tracing
 	std::vector<std::unique_ptr<Object>> objects;
+	std::vector<PointLight> lights;
 	Material currentMaterial;
 	// TODO: add lights
 };

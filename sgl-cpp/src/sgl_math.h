@@ -23,9 +23,19 @@ struct Vector {
 		return Vector{x - other.x, y - other.y, z - other.z, w - other.w};
 	}
 
+	/// add overload
+	Vector operator+(const Vector& other) const {
+		return Vector{x + other.x, y + other.y, z + other.z, w + other.w};
+	}
+
+	/// scalar multiplication overload
+	Vector operator*(float scalar) const {
+		return Vector{x * scalar, y * scalar, z * scalar, w * scalar};
+	}
+
 	/// normalize
 	Vector normalize() const {
-		float mag = std::sqrt(x * x + y * y + z * z + w * w);
+		float mag = sqrt(x * x + y * y + z * z + w * w);
 		if (mag == 0.0f)
 			return *this;
 		return Vector{x / mag, y / mag, z / mag, w / mag};
