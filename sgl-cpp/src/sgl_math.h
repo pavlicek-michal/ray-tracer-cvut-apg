@@ -11,6 +11,9 @@ struct Vector {
 		struct {
 			float x, y, z, w;
 		};
+		struct {
+			float r, g, b, a;
+		};
 	};
 
 	/// Access to raw data

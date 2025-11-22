@@ -33,6 +33,13 @@ class Material {
 	    : r(r), g(g), b(b), kd(kd), ks(ks), shine(shine), T(T), ior(ior) {}
 };
 
+struct Hit {
+	float t;
+	Vector point;  // in worldCoords
+	Vector normal; // surface normal at point
+	const Material* material;
+};
+
 class Object {
   protected:
 	Material material;
@@ -42,7 +49,7 @@ class Object {
 
 	virtual ~Object() {}
 
-	virtual float intersect(const Ray& ray) const = 0;
+	virtual std::optional<Hit> intersect(const Ray& ray) const = 0;
 	virtual Vector getNormal(const Vector& point) const = 0;
 
 	Material* getMaterial() { return &material; }
@@ -63,7 +70,7 @@ class Sphere : public Object {
 		return (point - center).normalize();
 	}
 
-	virtual float intersect(const Ray& ray) const override {
+	virtual std::optional<Hit> intersect(const Ray& ray) const override {
 		Vector L = ray.origin - center;
 		float a = dot(ray.direction, ray.direction);
 		float b = 2 * dot(ray.direction, L);
@@ -71,14 +78,16 @@ class Sphere : public Object {
 
 		float Det = b * b - 4 * a * c;
 
+		float final_t = -1.0f;
+
 		if (Det < 0) {
-			return -1;
+			return std::nullopt;
 		} else if (Det == 0) {
 			float t = -b / (2 * a);
 			if (t > 0) {
-				return t;
+				final_t = t;
 			} else {
-				return -1;
+				return std::nullopt;
 			}
 		} else {
 			float t1 = (-b + std::sqrt(Det)) / (2 * a);
@@ -86,17 +95,24 @@ class Sphere : public Object {
 
 			// now we want to find the smallest t greater than 0
 			if (t1 > 0 && t2 > 0) {
-				return std::min(t1, t2);
+				final_t = std::min(t1, t2);
 			} else if (t1 > 0) {
-				return t1;
+				final_t = t1;
 			} else if (t2 > 0) {
-				return t2;
+				final_t = t2;
 			} else {
-				return -1;
+				return std::nullopt;
 			}
 		}
 
-		return -1;
+		Hit hit;
+		hit.t = final_t;
+		hit.point = ray.origin + (ray.direction * final_t);
+		hit.point.w = 1.0f;
+		hit.normal = getNormal(hit.point);
+		hit.material = &material;
+
+		return hit;
 	}
 };
 
@@ -116,16 +132,18 @@ class Triangle : public Object {
 
 	Vector getNormal(const Vector& point) const override { return normal; }
 
-	virtual float intersect(const Ray& ray) const override {
+	virtual std::optional<Hit> intersect(const Ray& ray) const override {
 		const float EPSILON = 1e-6f;
-		
+
 		float d = dot(normal, ray.direction);
-		 // Ray is parallel to triangle plane
-		if (std::abs(d) < EPSILON) return -1.0f;
+		// Ray is parallel to triangle plane
+		if (std::abs(d) < EPSILON)
+			return std::nullopt;
 
 		float t = dot(normal, v0 - ray.origin) / d;
-		 // Intersection is behind the ray origin
-		if (t < 0) return -1.0f;
+		// Intersection is behind the ray origin
+		if (t < 0)
+			return std::nullopt;
 
 		Vector P = ray.origin + (ray.direction * t);
 
@@ -133,22 +151,30 @@ class Triangle : public Object {
 		Vector edge0 = v1 - v0;
 		Vector vp0 = P - v0;
 		Vector C = edge0.cross(vp0);
-		if (dot(normal, C) < 0) return -1.0f;
+		if (dot(normal, C) < 0)
+			return std::nullopt;
 
 		// Edge 1
 		Vector edge1 = v2 - v1;
 		Vector vp1 = P - v1;
 		C = edge1.cross(vp1);
-		if (dot(normal, C) < 0) return -1.0f;
+		if (dot(normal, C) < 0)
+			return std::nullopt;
 
 		// Edge 2
 		Vector edge2 = v0 - v2;
 		Vector vp2 = P - v2;
 		C = edge2.cross(vp2);
-		if (dot(normal, C) < 0) return -1.0f;
+		if (dot(normal, C) < 0)
+			return std::nullopt;
 
-		return t;
+		Hit hit;
+		hit.t = t;
+		hit.point = P;
+		hit.point.w = 1.0f;
+		hit.normal = normal;
+		hit.material = &material;
+
+		return hit;
 	}
-
-	
 };
