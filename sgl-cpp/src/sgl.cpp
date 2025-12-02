@@ -896,13 +896,17 @@ Vector phong(const SGLContext& ctx, const Vector& surfacePoint,
 		Vector lightDir = surfaceToLight.normalize();
 
 		Ray shadowRay;
-		shadowRay.origin = surfacePoint + lightDir * E;
+		shadowRay.origin = surfacePoint + lightDir * 0.001f;
 		shadowRay.direction = lightDir;
 		for (auto& object : ctx.objects) {
 			std::optional<Hit> currentHit = object->intersect(shadowRay);
 
-			if (currentHit && currentHit->t > 0 &&
-			    currentHit->t <= lightDistance) {
+			if (currentHit->material == material) {
+				continue;
+			}
+
+			if (currentHit && currentHit->t > E &&
+			    currentHit->t < (lightDistance - E)) {
 				visible = false;
 				break;
 			}
@@ -1000,7 +1004,7 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 
 		if (k >= 0) {
 			Vector result =
-			    (incoming * eta + normal * (eta * cos - std::sqrtf(k)));
+			    (incoming * eta + normal * (eta * cos - std::sqrt(k)));
 
 			Ray refractedRay;
 			refractedRay.origin = p + result * E;

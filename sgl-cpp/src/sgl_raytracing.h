@@ -3,8 +3,8 @@
 #include <memory>
 #include <optional>
 
-#define MAX_DEPTH 8
-#define E 0.1f
+#define MAX_DEPTH 16
+#define E 0.01f
 
 struct Ray {
 	Vector origin;
@@ -140,6 +140,10 @@ class Triangle : public Object {
 	Vector getNormal(const Vector& point) const override { return normal; }
 
 	virtual std::optional<Hit> intersect(const Ray& ray) const override {
+		if (dot(normal, ray.direction) > 0.0f) { // backface culling
+			return std::nullopt;
+		}
+
 		const float EPSILON = 1e-6f;
 
 		float d = dot(normal, ray.direction);
