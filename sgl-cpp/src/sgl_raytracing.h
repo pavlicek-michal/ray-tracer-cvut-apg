@@ -3,6 +3,9 @@
 #include <memory>
 #include <optional>
 
+#define MAX_DEPTH 8
+#define E 0.1f
+
 struct Ray {
 	Vector origin;
 	Vector direction;
@@ -21,16 +24,20 @@ class Material {
 	float g;
 	float b;
 	float kd;
-	float ks;
+	float ks; // reflection
 	float shine;
-	float T;
-	float ior;
+	float T;   // refraction
+	float ior; // snells law
 
 	Material() : r(1), g(1), b(1), kd(1), ks(0), shine(0), T(0), ior(1) {}
 
 	Material(float r, float g, float b, float kd, float ks, float shine,
 	         float T, float ior)
 	    : r(r), g(g), b(b), kd(kd), ks(ks), shine(shine), T(T), ior(ior) {}
+
+	bool isReflective() const { return ks > 0; }
+
+	bool isRefractive() const { return T > 0; }
 };
 
 struct Hit {

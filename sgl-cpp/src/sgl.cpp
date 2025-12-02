@@ -882,30 +882,102 @@ void sglPointLight(const float x, const float y, const float z, const float r,
 	ctx.lights.push_back({{x, y, z, 1.0f}, {r, g, b, 0.0f}});
 }
 
-Vector phong(const SGLContext& ctx, const Vector& p, const Vector& n,
-             const Material* hitMaterial, const Vector& cameraPos) {
+Vector phong(const SGLContext& ctx, const Vector& surfacePoint,
+             const Vector& surfaceNormal, const Material* material,
+             const Vector& cameraPosition) {
 	float r = 0, g = 0, b = 0;
-	Vector v = (cameraPos - p).normalize();
+	Vector viewDirection = (cameraPosition - surfacePoint).normalize();
 
 	for (const auto& light : ctx.lights) {
-		Vector l = (light.position - p).normalize();
-		Vector reflection = (n * (2.0f * dot(n, l)) - l).normalize();
+		// calculate if the light is visible from the surface point
+		bool visible = true;
+		Vector surfaceToLight = light.position - surfacePoint;
+		float lightDistance = surfaceToLight.length();
+		Vector lightDir = surfaceToLight.normalize();
+
+		Ray shadowRay;
+		shadowRay.origin = surfacePoint + lightDir * E;
+		shadowRay.direction = lightDir;
+		for (auto& object : ctx.objects) {
+			std::optional<Hit> currentHit = object->intersect(shadowRay);
+
+			if (currentHit && currentHit->t > 0 &&
+			    currentHit->t <= lightDistance) {
+				visible = false;
+				break;
+			}
+		}
+
+		if (!visible)
+			continue;
+
+		Vector lightDirection = (light.position - surfacePoint).normalize();
+		float nDotL = dot(surfaceNormal, lightDirection);
+		Vector reflectDirection =
+		    (surfaceNormal * (2.0f * nDotL) - lightDirection).normalize();
 
 		// Diffuse
-		float diff = std::max(0.0f, dot(n, l));
-		r += light.intensity.x * hitMaterial->kd * hitMaterial->r * diff;
-		g += light.intensity.y * hitMaterial->kd * hitMaterial->g * diff;
-		b += light.intensity.z * hitMaterial->kd * hitMaterial->b * diff;
+		float diffuseFactor = std::max(0.0f, nDotL);
+		r += light.intensity.x * material->kd * material->r * diffuseFactor;
+		g += light.intensity.y * material->kd * material->g * diffuseFactor;
+		b += light.intensity.z * material->kd * material->b * diffuseFactor;
 
 		// Specular
-		float spec =
-		    std::pow(std::max(0.0f, dot(reflection, v)), hitMaterial->shine);
-		r += light.intensity.x * hitMaterial->ks * spec;
-		g += light.intensity.y * hitMaterial->ks * spec;
-		b += light.intensity.z * hitMaterial->ks * spec;
+		float rDotV = dot(reflectDirection, viewDirection);
+		float specularFactor = std::pow(std::max(0.0f, rDotV), material->shine);
+		r += light.intensity.x * material->ks * specularFactor;
+		g += light.intensity.y * material->ks * specularFactor;
+		b += light.intensity.z * material->ks * specularFactor;
 	}
 
 	return {r, g, b, 1.0f};
+}
+
+Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
+	if (depth >= MAX_DEPTH) {
+		return {ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]};
+	}
+
+	Vector returnColor;
+
+	// loop through all objects and find first intercept
+	std::optional<Hit> closestHit = std::nullopt;
+	for (auto& object : ctx.objects) {
+		std::optional<Hit> currentHit = object->intersect(ray);
+		if (currentHit) {
+			if (!closestHit || currentHit->t < closestHit->t) {
+				closestHit = currentHit;
+			}
+		}
+	}
+
+	if (!closestHit) {
+		return {ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]};
+	}
+
+	Vector p = closestHit->point;
+	Vector n = closestHit->normal;
+	Vector viewPosition = ray.origin;
+
+	Vector hitColor = phong(ctx, p, n, closestHit->material, viewPosition);
+
+	// check if it is mirror
+	if (closestHit->material->isReflective()) {
+		// reflect the vector
+		Vector incoming = (ray.origin - p).normalize();
+		Vector reflectedVec = reflect(incoming, n);
+
+		Ray reflectedRay;
+		reflectedRay.origin = p + reflectedVec * E;
+		reflectedRay.direction = reflectedVec;
+
+		Vector reflectedColor = traceRay(ctx, reflectedRay, depth + 1);
+		hitColor.r += reflectedColor.r * closestHit->material->ks;
+		hitColor.g += reflectedColor.g * closestHit->material->ks;
+		hitColor.b += reflectedColor.b * closestHit->material->ks;
+	}
+
+	return hitColor;
 }
 
 void sglRayTraceScene() {
@@ -943,36 +1015,19 @@ void sglRayTraceScene() {
 			// get the vector from camera through the pixel
 			Vector dir = (pixelWorldPos - cameraPos).normalize();
 
-			// loop through all objects and find first intercept
-			std::optional<Hit> closestHit = std::nullopt;
 			Ray ray;
 			ray.direction = dir;
 			ray.origin = cameraPos;
-			for (auto& object : ctx.objects) {
-				std::optional<Hit> currentHit = object->intersect(ray);
-				if (currentHit) {
-					if (!closestHit || currentHit->t < closestHit->t) {
-						closestHit = currentHit;
-					}
-				}
-			}
+
+			Vector hitColor;
+
+			hitColor = traceRay(ctx, ray, 0);
 
 			int index = (y * width + x) * 3;
-			if (closestHit) {
-				Vector p = closestHit->point;
-				Vector n = closestHit->normal;
 
-				Vector hitColor =
-				    phong(ctx, p, n, closestHit->material, cameraPos);
-
-				ctx.colorBuffer[index] = std::min(1.0f, hitColor.r);
-				ctx.colorBuffer[index + 1] = std::min(1.0f, hitColor.g);
-				ctx.colorBuffer[index + 2] = std::min(1.0f, hitColor.b);
-			} else {
-				ctx.colorBuffer[index] = ctx.clearColor[0];
-				ctx.colorBuffer[index + 1] = ctx.clearColor[1];
-				ctx.colorBuffer[index + 2] = ctx.clearColor[2];
-			}
+			ctx.colorBuffer[index] = std::min(1.0f, hitColor.r);
+			ctx.colorBuffer[index + 1] = std::min(1.0f, hitColor.g);
+			ctx.colorBuffer[index + 2] = std::min(1.0f, hitColor.b);
 		}
 	}
 }

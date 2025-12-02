@@ -22,6 +22,9 @@ struct Vector {
 	/// Access to raw data (const)
 	const float& operator[](int i) const { return data[i]; }
 
+	/// lenght
+	float length() const { return sqrt(x * x + y * y + z * z + w * w); }
+
 	/// subtract overload
 	Vector operator-(const Vector& other) const {
 		return Vector{x - other.x, y - other.y, z - other.z, w - other.w};
@@ -43,6 +46,11 @@ struct Vector {
 		              x * other.y - y * other.x, 0.0f};
 	}
 
+	/// dot
+	float dot(const Vector& other) const {
+		return x * other.x + y * other.y + z * other.z + w * other.w;
+	}
+
 	/// normalize
 	Vector normalize() const {
 		float mag = sqrt(x * x + y * y + z * z + w * w);
@@ -56,6 +64,18 @@ struct Vector {
 inline float dot(const Vector& first, const Vector& second) {
 	return first.x * second.x + first.y * second.y + first.z * second.z +
 	       first.w * second.w;
+}
+
+// reflect
+inline Vector reflect(const Vector& vec, const Vector& normal) {
+	Vector reflected;
+	float dotProduct = dot(vec, normal);
+	reflected.x = 2 * dotProduct * normal.x - vec.x;
+	reflected.y = 2 * dotProduct * normal.y - vec.y;
+	reflected.z = 2 * dotProduct * normal.z - vec.z;
+	reflected.w = 0.0f;
+
+	return reflected;
 }
 
 /// 4x4 Matrix struct
