@@ -977,6 +977,42 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 		hitColor.b += reflectedColor.b * closestHit->material->ks;
 	}
 
+	// check if it is glassy
+	if (closestHit->material->isRefractive()) {
+		Vector normal = n.normalize();
+		Vector incoming = ray.direction;
+
+		float dotProd = dot(incoming, normal);
+
+		float cos, eta;
+		if (dotProd < 0) {
+			// entering
+			cos = -dotProd;
+			eta = 1.0f / closestHit->material->ior;
+		} else {
+			// leaving
+			cos = dotProd;
+			eta = closestHit->material->ior;
+			normal = normal * -1.0f;
+		}
+
+		float k = 1.0f - eta * eta * (1.0f - cos * cos);
+
+		if (k >= 0) {
+			Vector result =
+			    (incoming * eta + normal * (eta * cos - std::sqrtf(k)));
+
+			Ray refractedRay;
+			refractedRay.origin = p + result * E;
+			refractedRay.direction = result.normalize();
+
+			Vector refractedColor = traceRay(ctx, refractedRay, depth + 1);
+			hitColor.r += refractedColor.r * closestHit->material->T;
+			hitColor.g += refractedColor.g * closestHit->material->T;
+			hitColor.b += refractedColor.b * closestHit->material->T;
+		}
+	}
+
 	return hitColor;
 }
 
