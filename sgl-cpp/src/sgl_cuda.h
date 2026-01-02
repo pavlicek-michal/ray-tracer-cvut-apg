@@ -1,0 +1,37 @@
+#ifndef SGL_CUDA_H
+#define SGL_CUDA_H
+
+#include "sgl_math.h"
+#include "sgl_raytracing.h"
+#include "sgl_context.h"
+
+#include <cuda_runtime.h>
+#include <vector>
+
+struct TriangleGPU {
+	float3 v0, v1, v2;
+	float3 normal;
+	int materialIdx;
+};
+
+TriangleGPU makeTriangleGPU(float3 v0, float3 v1, float3 v2, int materialIdx);
+TriangleGPU makeTriangleGPU(Vector v0, Vector v1, Vector v2, int materialIdx);
+
+struct MaterialGPU {
+	float r, g, b;
+	float kd, ks, shine, T, ior;
+	float c0, c1, c2;
+	int identifier;
+};
+
+bool isEmissiveMaterialGPU(const MaterialGPU& mat);
+bool isReflectiveMaterialGPU(const MaterialGPU& mat);
+bool isRefractiveMaterialGPU(const MaterialGPU& mat);
+
+void prepare_cuda(
+    const std::vector<std::unique_ptr<Object>>& objects, 
+    const std::vector<Material>& materials, 
+    SGLContext& ctx
+);
+
+#endif

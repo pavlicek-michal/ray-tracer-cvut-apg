@@ -1,3 +1,6 @@
+#ifndef SGL_RAYTRACING_H
+#define SGL_RAYTRACING_H
+
 #include "sgl_math.h"
 #include <cmath>
 #include <memory>
@@ -200,3 +203,5 @@ class Triangle : public Object {
 		return hit;
 	}
 };
+
+#endif // SGL_RAYTRACING_H

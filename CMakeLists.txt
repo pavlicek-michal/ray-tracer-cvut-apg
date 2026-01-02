@@ -5,7 +5,7 @@ cmake_minimum_required(VERSION 3.8)
 set(NAME testapp)
 
 # A name of the project.
-project(${NAME})
+project(${NAME} LANGUAGES CXX CUDA)
 
 # Specify C++17 standard
 set(CMAKE_CXX_STANDARD 17)

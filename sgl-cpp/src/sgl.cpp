@@ -22,15 +22,8 @@
 #include <memory>
 #include <vector>
 
-// ---------------------------------------------------------------------------
-// Internal state
-// ---------------------------------------------------------------------------
-SGLState sgl_state;
-static std::vector<SGLContext> _contexts; // list of all contexts
-static int _currentContext = -1;
-
-/// Current error code.
-static sglEErrorCode _libStatus = SGL_NO_ERROR;
+// CUDA
+#include "sgl_cuda.h"
 
 //---------------------------------------------------------------------------
 // setErrCode()
@@ -553,6 +546,8 @@ void sglSphere(const float x, const float y, const float z,
 	    std::make_unique<Sphere>(center, radius, ctx.currentMaterial));
 }
 
+std::vector<Material> materials;
+
 void sglMaterial(const float r, const float g, const float b, const float kd,
                  const float ks, const float shine, const float T,
                  const float ior) {
@@ -563,6 +558,8 @@ void sglMaterial(const float r, const float g, const float b, const float kd,
 	SGLContext& ctx = _contexts[_currentContext];
 
 	ctx.currentMaterial = Material(r, g, b, kd, ks, shine, T, ior);
+
+	// materials.push_back(ctx.currentMaterial);
 }
 
 void sglPointLight(const float x, const float y, const float z, const float r,
@@ -855,7 +852,8 @@ void sglRayTraceScene() {
 	}
 	SGLContext& ctx = _contexts[_currentContext];
 
-	// We need to calc the inverse of MVP to get the pixel in NDC to the World
+	// We need to calc the inverse of MVP to get the pixel in NDC to the
+	// World
 	Matrix MVP = ctx.projectionStack.top() * ctx.modelViewStack.top();
 	Matrix inverseMVP = MVP.inverse();
 
@@ -866,6 +864,11 @@ void sglRayTraceScene() {
 	// loop through each pixel of the screen
 	int width = ctx.width;
 	int height = ctx.height;
+
+	/* if (useGPU) {
+	    prepare_cuda(ctx.objects, materials, ctx);
+	    return;
+	} */
 
 	float ndcX, ndcY, ndcZ = -1;
 	for (int x = 0; x < width; x++) {

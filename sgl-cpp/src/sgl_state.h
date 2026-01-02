@@ -4,9 +4,8 @@
 #include <sgl_math.h>
 #include <vector>
 
-//---------------------------------------------------------------------------
-// Internal state representation
-//---------------------------------------------------------------------------
+#include "sgl_context.h"
+
 struct SGLState {
 	sglEElementType type = SGL_POINTS;
 	std::vector<Vector> vertices;
@@ -15,4 +14,12 @@ struct SGLState {
 	bool isDrawing = false;
 };
 
-extern SGLState sgl_state; // Declaration only
+//---------------------------------------------------------------------------
+// Internal state representation
+//---------------------------------------------------------------------------¨
+extern SGLState sgl_state;
+extern std::vector<SGLContext> _contexts; // list of all contexts
+extern int _currentContext;
+extern sglEErrorCode _libStatus;
+
+extern bool useGPU;

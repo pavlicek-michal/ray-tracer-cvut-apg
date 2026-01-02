@@ -1,7 +1,9 @@
-project(sgl)
+project(sgl LANGUAGES CXX CUDA)
 cmake_minimum_required(VERSION 3.8)
 
-file(GLOB_RECURSE SGL_CXX "src/*.cpp" "src/*.h")
+find_package(CUDAToolkit REQUIRED)
+
+file(GLOB_RECURSE SGL_CXX "src/*.cpp" "src/*.cu" "src/*.h")
 add_library(${PROJECT_NAME} STATIC ${SGL_CXX})
 
 target_sources(${PROJECT_NAME} PRIVATE ${SGL_CXX})
@@ -11,6 +13,7 @@ target_include_directories(${PROJECT_NAME}
   PUBLIC
   $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
   $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+  PUBLIC ${CUDAToolkit_INCLUDE_DIRS}
 )
 
 install(TARGETS ${PROJECT_NAME}
