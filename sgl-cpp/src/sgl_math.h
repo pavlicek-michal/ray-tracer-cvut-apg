@@ -58,6 +58,15 @@ struct Vector {
 			return *this;
 		return Vector{x / mag, y / mag, z / mag, w / mag};
 	}
+
+	// scalar multiplication
+	friend Vector operator*(float scalar, const Vector& vec) {
+		return Vector{vec.x * scalar, vec.y * scalar, vec.z * scalar,
+		              vec.w * scalar};
+	}
+
+	// negate
+	Vector negate() const { return Vector{-x, -y, -z, -w}; }
 };
 
 /// dot product

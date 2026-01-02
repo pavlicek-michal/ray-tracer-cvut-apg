@@ -895,11 +895,14 @@ Vector phong(const SGLContext& ctx, const Vector& surfacePoint,
 		float lightDistance = surfaceToLight.length();
 		Vector lightDir = surfaceToLight.normalize();
 
-		Ray shadowRay;
+		Ray shadowRay = {};
 		shadowRay.origin = surfacePoint + lightDir * 0.001f;
 		shadowRay.direction = lightDir;
 		for (auto& object : ctx.objects) {
 			std::optional<Hit> currentHit = object->intersect(shadowRay);
+
+			if (!currentHit)
+				continue;
 
 			if (currentHit->material == material) {
 				continue;
@@ -934,7 +937,126 @@ Vector phong(const SGLContext& ctx, const Vector& surfacePoint,
 		b += light.intensity.z * material->ks * specularFactor;
 	}
 
+	for (const auto& object : ctx.objects) {
+		if (!dynamic_cast<Triangle*>(object.get())) {
+			continue;
+		}
+		if (object->getMaterial()->isEmmisive()) {
+			Triangle* triangle = dynamic_cast<Triangle*>(object.get());
+			// choose N random points
+			const int N = 16;
+			const float c0 = triangle->getMaterial()->c0;
+			const float c1 = triangle->getMaterial()->c1;
+			const float c2 = triangle->getMaterial()->c2;
+
+			Vector e1 = triangle->v1 - triangle->v0;
+			Vector e2 = triangle->v2 - triangle->v0;
+
+			Vector crossProd = e1.cross(e2);
+			float area = 0.5f * crossProd.length();
+			Vector triangleNormal = crossProd.normalize();
+
+			for (int i = 0; i < N; i++) {
+				// generate number from 0 to 1
+				float r1 = static_cast<float>(rand()) / RAND_MAX;
+				float r2 = static_cast<float>(rand()) / RAND_MAX;
+
+				float u, v;
+				if (r1 + r2 > 1.0f) {
+					u = 1.0f - r1;
+					v = 1.0f - r2;
+				} else {
+					u = r1;
+					v = r2;
+				}
+
+				Vector p = triangle->v0 + u * e1 + v * e2;
+
+				Vector lightDir = p - surfacePoint;
+				float lightDist = lightDir.length();
+				Vector lightNorm = lightDir.normalize();
+
+				// shadow ray
+				bool visible = true;
+				Ray shadowRay = {};
+				shadowRay.origin = surfacePoint + lightNorm * 0.001f;
+				shadowRay.direction = lightNorm;
+				for (auto& object : ctx.objects) {
+					std::optional<Hit> currentHit =
+					    object->intersect(shadowRay);
+
+					if (!currentHit)
+						continue;
+
+					if (currentHit->material == material) {
+						continue;
+					}
+
+					if (currentHit && currentHit->t > E &&
+					    currentHit->t < (lightDist - E)) {
+						visible = false;
+						break;
+					}
+				}
+
+				if (!visible)
+					continue;
+
+				float denom =
+				    N * (c0 + c1 * lightDist + c2 * (lightDist * lightDist));
+
+				float weight =
+				    (area *
+				     std::max(0.0f, dot(triangleNormal, lightNorm.negate()))) /
+				    denom;
+
+				float nDotL = std::max(0.0f, dot(surfaceNormal, lightNorm));
+				Vector reflectDir =
+				    (surfaceNormal * (2.0f * dot(surfaceNormal, lightNorm)) -
+				     lightNorm)
+				        .normalize();
+				float rDotV = std::max(0.0f, dot(reflectDir, viewDirection));
+				float specFactor = std::pow(rDotV, material->shine);
+
+				r += triangle->getMaterial()->r * weight *
+				     (material->kd * material->r * nDotL +
+				      material->ks * specFactor);
+				g += triangle->getMaterial()->g * weight *
+				     (material->kd * material->g * nDotL +
+				      material->ks * specFactor);
+				b += triangle->getMaterial()->b * weight *
+				     (material->kd * material->b * nDotL +
+				      material->ks * specFactor);
+			}
+		}
+	}
+
 	return {r, g, b, 1.0f};
+}
+
+Vector hitEnvMap(SGLContext& ctx, Ray& ray) {
+	float c = std::sqrt(ray.direction.x * ray.direction.x +
+	                    ray.direction.y * ray.direction.y);
+
+	float r =
+	    c > 0 ? std::acos(ray.direction.z) / (2 * 3.14159265358979323846 * c)
+	          : 0.0f;
+
+	float u = 0.5 + ray.direction.x * r;
+	float v = 0.5 + ray.direction.y * r;
+
+	// both u and v are in range 0..1
+
+	int x = static_cast<int>(u * ctx.envMap.width) % ctx.envMap.width;
+	int y = static_cast<int>(v * ctx.envMap.height) % ctx.envMap.height;
+
+	// flip the bg image??
+	y = ctx.envMap.height - 1 - y;
+
+	int pixelIndex = (y * ctx.envMap.width + x) * 3;
+
+	return {ctx.envMap.texels[pixelIndex], ctx.envMap.texels[pixelIndex + 1],
+	        ctx.envMap.texels[pixelIndex + 2]};
 }
 
 Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
@@ -956,7 +1078,14 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 	}
 
 	if (!closestHit) {
-		return {ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]};
+		if (ctx.envMap.width == -1) {
+			return {ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]};
+		}
+
+		// try to find enviroment map
+		Vector envColor = hitEnvMap(ctx, ray);
+
+		return envColor;
 	}
 
 	Vector p = closestHit->point;
@@ -971,7 +1100,7 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 		Vector incoming = (ray.origin - p).normalize();
 		Vector reflectedVec = reflect(incoming, n);
 
-		Ray reflectedRay;
+		Ray reflectedRay = {};
 		reflectedRay.origin = p + reflectedVec * E;
 		reflectedRay.direction = reflectedVec;
 
@@ -1006,7 +1135,7 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 			Vector result =
 			    (incoming * eta + normal * (eta * cos - std::sqrt(k)));
 
-			Ray refractedRay;
+			Ray refractedRay = {};
 			refractedRay.origin = p + result * E;
 			refractedRay.direction = result.normalize();
 
@@ -1015,6 +1144,12 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 			hitColor.g += refractedColor.g * closestHit->material->T;
 			hitColor.b += refractedColor.b * closestHit->material->T;
 		}
+	}
+
+	if (closestHit->material->isEmmisive()) {
+		hitColor.r += closestHit->material->r;
+		hitColor.g += closestHit->material->g;
+		hitColor.b += closestHit->material->b;
 	}
 
 	return hitColor;
@@ -1055,7 +1190,7 @@ void sglRayTraceScene() {
 			// get the vector from camera through the pixel
 			Vector dir = (pixelWorldPos - cameraPos).normalize();
 
-			Ray ray;
+			Ray ray = {};
 			ray.direction = dir;
 			ray.origin = cameraPos;
 
@@ -1074,7 +1209,26 @@ void sglRayTraceScene() {
 
 void sglRasterizeScene() {}
 
-void sglEnvironmentMap(const int width, const int height, float* texels) {}
+void sglEnvironmentMap(const int width, const int height, float* texels) {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+
+	ctx.envMap.width = width;
+	ctx.envMap.height = height;
+	ctx.envMap.texels.resize(width * height * 3);
+	std::copy(texels, texels + (width * height * 3), ctx.envMap.texels.data());
+}
 
 void sglEmissiveMaterial(const float r, const float g, const float b,
-                         const float c0, const float c1, const float c2) {}
+                         const float c0, const float c1, const float c2) {
+	if (_currentContext < 0) {
+		setErrCode(SGL_INVALID_OPERATION);
+		return;
+	}
+	SGLContext& ctx = _contexts[_currentContext];
+
+	ctx.currentMaterial = Material(r, g, b, c0, c1, c2);
+}

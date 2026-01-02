@@ -3,7 +3,7 @@
 #include <memory>
 #include <optional>
 
-#define MAX_DEPTH 16
+#define MAX_DEPTH 9
 #define E 0.01f
 
 struct Ray {
@@ -29,15 +29,26 @@ class Material {
 	float T;   // refraction
 	float ior; // snells law
 
+	// emmisive
+	float c0, c1, c2;
+	bool isEmmisiveMat;
+
 	Material() : r(1), g(1), b(1), kd(1), ks(0), shine(0), T(0), ior(1) {}
 
 	Material(float r, float g, float b, float kd, float ks, float shine,
 	         float T, float ior)
-	    : r(r), g(g), b(b), kd(kd), ks(ks), shine(shine), T(T), ior(ior) {}
+	    : r(r), g(g), b(b), kd(kd), ks(ks), shine(shine), T(T), ior(ior),
+	      c0(0.0f), c1(0.0f), c2(0.0f), isEmmisiveMat(false) {}
+
+	Material(float r, float g, float b, float c0, float c1, float c2)
+	    : r(r), g(g), b(b), kd(0.0f), ks(0.0f), shine(0.0f), T(0.0f), ior(0.0f),
+	      c0(c0), c1(c1), c2(c2), isEmmisiveMat(true) {}
 
 	bool isReflective() const { return ks > 0; }
 
 	bool isRefractive() const { return T > 0; }
+
+	bool isEmmisive() const { return isEmmisiveMat; }
 };
 
 struct Hit {
@@ -125,10 +136,10 @@ class Sphere : public Object {
 
 class Triangle : public Object {
   private:
-	Vector v0, v1, v2;
 	Vector normal;
 
   public:
+	Vector v0, v1, v2;
 	Triangle(const Vector& v0, const Vector& v1, const Vector& v2,
 	         const Material& mat)
 	    : Object(mat), v0(v0), v1(v1), v2(v2) {

@@ -15,6 +15,11 @@
 static constexpr int MAX_CONTEXTS = 32;
 static constexpr int MAX_STACK_DEPTH = 32;
 
+struct EnvironmentMap {
+	int width = -1, height = -1;
+	std::vector<float> texels;
+};
+
 /// Context for drawing
 struct SGLContext {
 	// resolution of the context
@@ -58,4 +63,7 @@ struct SGLContext {
 	std::vector<PointLight> lights;
 	Material currentMaterial;
 	bool inScene = false;
+
+	// environment map
+	EnvironmentMap envMap;
 };
