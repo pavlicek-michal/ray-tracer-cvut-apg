@@ -310,91 +310,8 @@ void sglEnd(void) {
 	sgl_state.isDrawing = false;
 }
 
-void sglVertex4f(float x, float y, float z, float w) {}
-
 void sglVertex3f(float x, float y, float z) {
 	sgl_state.vertices.push_back({x, y, z, 1});
-}
-
-void sglVertex2f(float x, float y) {
-	sgl_state.vertices.push_back({x, y, 0, 1});
-}
-
-void sglCircle(float x, float y, float z, float radius) {
-	// negative radius
-	if (radius < 0.0f) {
-		setErrCode(SGL_INVALID_VALUE);
-		return;
-	}
-	// called within sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	auto& ctx = _contexts[_currentContext];
-
-	// mvp transforming the center
-	Vector center = {x, y, z, 1};
-	applyMVPtoVertex(ctx, center);
-
-	// now we need to find the determinant of the whole pipeline matrix as
-	// described in sgl.h
-	Matrix viewport_m = IDENTITY;
-	viewport_m[0] = ctx.vpWidth / 2.0f;
-	viewport_m[5] = ctx.vpHeight / 2.0f;
-	const Matrix& p = ctx.projectionStack.top();
-	const Matrix& mv = ctx.modelViewStack.top();
-	Matrix final_m = viewport_m * (p * mv);
-
-	float determinant = final_m[0] * final_m[5] - final_m[1] * final_m[4];
-	float scale_factor = std::sqrt(fabs(determinant));
-	float screen_radius = radius * scale_factor;
-
-	// center in screen coordinates
-	circleBresenham(ctx, center.x, center.y, screen_radius);
-}
-
-void sglEllipse(float x, float y, float z, float a, float b) {
-	// negative semiaxis
-	if (a <= 0.0f || b <= 0.0f) {
-		setErrCode(SGL_INVALID_VALUE);
-		return;
-	}
-	// called within sglBegin/sglEnd
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	auto& ctx = _contexts[_currentContext];
-	SGLRasterizer::ellipse(ctx, x, y, z, a, b);
-}
-
-void sglArc(float x, float y, float z, float radius, float from, float to) {
-	// negative radius
-	if (radius <= 0.0f) {
-		setErrCode(SGL_INVALID_VALUE);
-		return;
-	}
-	// no called within sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	auto& ctx = _contexts[_currentContext];
-	SGLRasterizer::arc(ctx, x, y, z, radius, from, to);
 }
 
 //---------------------------------------------------------------------------
@@ -420,66 +337,6 @@ void sglMatrixMode(sglEMatrixMode mode) {
 	_contexts[_currentContext].currentMatrixMode = mode;
 }
 
-void sglPushMatrix(void) {
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	auto& ctx = _contexts[_currentContext];
-	if (ctx.currentMatrixMode == SGL_MODELVIEW) {
-		if (ctx.modelViewStack.size() >= MAX_STACK_DEPTH) {
-			setErrCode(SGL_STACK_OVERFLOW);
-			return;
-		}
-
-		auto top_matrix = ctx.modelViewStack.top();
-		ctx.modelViewStack.push(top_matrix);
-	} else {
-		if (ctx.projectionStack.size() >= MAX_STACK_DEPTH) {
-			setErrCode(SGL_STACK_OVERFLOW);
-			return;
-		}
-
-		auto top_matrix = ctx.projectionStack.top();
-		ctx.projectionStack.push(top_matrix);
-	}
-}
-
-void sglPopMatrix(void) {
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	auto& ctx = _contexts[_currentContext];
-	if (ctx.currentMatrixMode == SGL_MODELVIEW) {
-		if (ctx.modelViewStack.size() <= 1) {
-			setErrCode(SGL_STACK_UNDERFLOW);
-			return;
-		}
-		ctx.modelViewStack.pop();
-	} else {
-		if (ctx.projectionStack.size() <= 1) {
-			setErrCode(SGL_STACK_UNDERFLOW);
-			return;
-		}
-		ctx.projectionStack.pop();
-	}
-}
-
 void sglLoadIdentity(void) {
 	// called between sglBegin/sglEnd
 	if (sgl_state.isDrawing) {
@@ -499,8 +356,6 @@ void sglLoadIdentity(void) {
 		ctx.projectionStack.top() = IDENTITY;
 	}
 }
-
-void sglLoadMatrix(const float* matrix) {}
 
 void sglMultMatrix(const float* m) {
 	// called between sglBegin/sglEnd
@@ -525,133 +380,6 @@ void sglMultMatrix(const float* m) {
 		ctx.modelViewStack.top() = topMatrix * mat;
 	else
 		ctx.projectionStack.top() = topMatrix * mat;
-}
-
-void sglTranslate(float x, float y, float z) {
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	Matrix transformation = IDENTITY;
-	transformation[12] = x;
-	transformation[13] = y;
-	transformation[14] = z;
-	sglMultMatrix(transformation.getPointer());
-}
-
-void sglScale(float scalex, float scaley, float scalez) {
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	Matrix scale = IDENTITY;
-	scale[0] = scalex;
-	scale[5] = scaley;
-	scale[10] = scalez;
-	sglMultMatrix(scale.getPointer());
-}
-
-void sglRotate2D(float angle, float centerx, float centery) {
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	sglTranslate(centerx, centery, 0);
-	Matrix rotation = IDENTITY;
-	rotation[0] = cos(angle);
-	rotation[4] = -sin(angle);
-	rotation[1] = sin(angle);
-	rotation[5] = cos(angle);
-
-	sglMultMatrix(rotation.getPointer());
-	sglTranslate(-centerx, -centery, 0);
-}
-
-void sglRotateY(float angle) {
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	float c = cosf(angle);
-	float s = sinf(angle);
-
-	Matrix rotation = IDENTITY;
-
-	rotation[0] = c;
-	rotation[2] = s;
-	rotation[8] = -s;
-	rotation[10] = c;
-
-	sglMultMatrix(rotation.getPointer());
-}
-
-void sglOrtho(float left, float right, float bottom, float top, float near,
-              float far) {
-	// invalid parameters
-	if (left == right || bottom == top || near == far) {
-		setErrCode(SGL_INVALID_VALUE);
-		return;
-	}
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	/*
-	  ( 2/(r-l)     0        0       -(r+l)/(r-l) )
-	  ( 0        2/(t-b).    0       -(t+b)/(t-b) )
-	  ( 0           0     -2/(f-n)   -(f+n)/(f-n) )
-	  ( 0           0        0             1      )
-	*/
-	SGLContext& ctx = _contexts[_currentContext];
-
-	Matrix ortho;
-	ortho[0] = 2 / (right - left);
-	ortho[5] = 2 / (top - bottom);
-	ortho[10] = -2 / (far - near);
-	ortho[15] = 1;
-
-	ortho[12] = -(right + left) / (right - left);
-	ortho[13] = -(top + bottom) / (top - bottom);
-	ortho[14] = -(far + near) / (far - near);
-
-	ctx.isOrtho = true;
-
-	sglMultMatrix(ortho.getPointer());
 }
 
 void sglFrustum(float left, float right, float bottom, float top, float near,
@@ -714,21 +442,6 @@ void sglViewport(int x, int y, int width, int height) {
 // Attribute functions
 //---------------------------------------------------------------------------
 
-void sglColor3f(float r, float g, float b) {
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	sgl_state.currentColor = {r, g, b};
-}
-
 void sglAreaMode(sglEAreaMode mode) {
 	if (_currentContext < 0 || sgl_state.isDrawing) {
 		setErrCode(SGL_INVALID_OPERATION);
@@ -747,26 +460,6 @@ void sglAreaMode(sglEAreaMode mode) {
 		setErrCode(SGL_INVALID_ENUM);
 		break;
 	}
-}
-
-void sglPointSize(float size) {
-	// invalid size
-	if (size <= 0) {
-		setErrCode(SGL_INVALID_VALUE);
-		return;
-	}
-	// called between sglBegin/sglEnd
-	if (sgl_state.isDrawing) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-	// no context has been allocated yet
-	if (_currentContext < 0) {
-		setErrCode(SGL_INVALID_OPERATION);
-		return;
-	}
-
-	sgl_state.pointSize = size;
 }
 
 void sglEnable(sglEEnableFlags cap) {
