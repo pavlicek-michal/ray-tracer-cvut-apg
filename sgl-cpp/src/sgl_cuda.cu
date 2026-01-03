@@ -70,6 +70,7 @@ __device__ void intersectSphere(SphereGPU* sphere, float3 direction,
 	float c = dot(L, L) - sphere->radius * sphere->radius;
 
 	float Det = b * b - 4 * a * c;
+	float sqrtDet = sqrtf(Det);
 
 	float final_t = -1.0f;
 
@@ -85,8 +86,8 @@ __device__ void intersectSphere(SphereGPU* sphere, float3 direction,
 			return;
 		}
 	} else {
-		float t1 = (-b + std::sqrt(Det)) / (2 * a);
-		float t2 = (-b - std::sqrt(Det)) / (2 * a);
+		float t1 = (-b + sqrtDet) / (2 * a);
+		float t2 = (-b - sqrtDet) / (2 * a);
 
 		// now we want to find the smallest t greater than 0
 		if (t1 > 0 && t2 > 0) {
@@ -122,7 +123,7 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 		float lightDistance = length(surfaceToLight);
 		float3 lightDir = normalize(surfaceToLight);
 
-		float3 origin = surfacePoint + surfaceNormal * 0.001f;
+		float3 origin = surfacePoint + lightDir * 0.001f;
 		float3 direction = lightDir;
 		for (int j = 0; j < numTriangles; ++j) {
 			TriangleGPU* triangle = &triangles[j];
@@ -226,59 +227,82 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 	dir.y /= len;
 	dir.z /= len;
 
-	float closestHit = 1e20f;
-	int hitMaterialIdx = -1;
-	float3 hitPoint;
-	float3 normal;
-	for (int i = 0; i < numTriangles; ++i) {
-		float tHit;
-		int materialIdx;
-		intersectTriangle(&triangles[i], dir, cameraPos, &tHit, &materialIdx);
-		if (tHit > 0 && tHit < closestHit) {
-			closestHit = tHit;
-			hitMaterialIdx = materialIdx;
-			hitPoint = cameraPos + dir * tHit;
-			normal = triangles[i].normal;
+	float3 color = make_float3(0.0f, 0.0f, 0.0f);
+	float3 currentOrigin = cameraPos;
+	float3 currentDirection = dir;
+	float3 throughput = make_float3(1.0f, 1.0f, 1.0f);
+
+	for (int bounce = 0; bounce < 9; bounce++) {
+		float closestHit = 1e20f;
+		int hitMaterialIdx = -1;
+		float3 hitPoint;
+		float3 normal;
+
+		for (int i = 0; i < numTriangles; ++i) {
+			float tHit;
+			int materialIdx;
+			intersectTriangle(&triangles[i], currentDirection, currentOrigin,
+			                  &tHit, &materialIdx);
+			if (tHit > 0.001f && tHit < closestHit) {
+				closestHit = tHit;
+				hitMaterialIdx = materialIdx;
+				hitPoint = currentOrigin + currentDirection * tHit;
+				normal = triangles[i].normal;
+			}
 		}
-	}
-	for (int i = 0; i < numSpheres; ++i) {
-		float tHit;
-		int materialIdx;
-		intersectSphere(&spheres[i], dir, cameraPos, &tHit, &materialIdx);
-		if (tHit > 0 && tHit < closestHit) {
-			closestHit = tHit;
-			hitMaterialIdx = materialIdx;
-			hitPoint = cameraPos + dir * tHit;
-			normal = normalize(hitPoint - spheres[i].center);
+
+		for (int i = 0; i < numSpheres; ++i) {
+			float tHit;
+			int materialIdx;
+			intersectSphere(&spheres[i], currentDirection, currentOrigin, &tHit,
+			                &materialIdx);
+			if (tHit > 0.001f && tHit < closestHit) {
+				closestHit = tHit;
+				hitMaterialIdx = materialIdx;
+				hitPoint = currentOrigin + currentDirection * tHit;
+				normal = normalize(hitPoint - spheres[i].center);
+			}
+		}
+
+		if (hitMaterialIdx >= 0) {
+			MaterialGPU mat = materials[hitMaterialIdx];
+			float r = 0.0f, g = 0.0f, b = 0.0f;
+
+			phongGPU(hitPoint, normal, &mat, currentOrigin, pointLights,
+			         numPointLights, triangles, numTriangles, spheres,
+			         numSpheres, &r, &g, &b);
+
+			color.x += r * throughput.x;
+			color.y += g * throughput.y;
+			color.z += b * throughput.z;
+
+			if (mat.ks > 0.0f) {
+				float3 incoming = normalize(currentOrigin - hitPoint);
+				float3 reflectedVec = reflect(incoming, normal);
+
+				currentOrigin = hitPoint + reflectedVec * E;
+				currentDirection = reflectedVec;
+
+				color.x += color.x * mat.ks;
+				color.y += color.y * mat.ks;
+				color.z += color.z * mat.ks;
+
+				throughput.x *= mat.ks;
+				throughput.y *= mat.ks;
+				throughput.z *= mat.ks;
+			} else {
+				break;
+			}
+		} else {
+			break;
 		}
 	}
 
 	int pixelIndex = (y * width + x) * 3;
 
-	// always make orange 3x3 square in the middle so that i can tell this is
-	// GPU
-	if ((x >= width / 2 - 3 && x <= width / 2 + 3) &&
-	    (y >= height / 2 - 3 && y <= height / 2 + 3)) {
-		colorBuffer[pixelIndex + 0] = 1.0f;
-		colorBuffer[pixelIndex + 1] = 0.5f;
-		colorBuffer[pixelIndex + 2] = 0.0f;
-		return;
-	} else if (hitMaterialIdx >= 0) {
-		MaterialGPU mat = materials[hitMaterialIdx];
-		// phong
-		float r = 0.0f, g = 0.0f, b = 0.0f;
-		phongGPU(hitPoint, normal, &mat, cameraPos, pointLights, numPointLights,
-		         triangles, numTriangles, spheres, numSpheres, &r, &g, &b);
-
-		colorBuffer[pixelIndex + 0] = r;
-		colorBuffer[pixelIndex + 1] = g;
-		colorBuffer[pixelIndex + 2] = b;
-	} else {
-		// Background color
-		colorBuffer[pixelIndex + 0] = 0.0f;
-		colorBuffer[pixelIndex + 1] = 0.0f;
-		colorBuffer[pixelIndex + 2] = 0.0f;
-	}
+	colorBuffer[pixelIndex + 0] = color.x;
+	colorBuffer[pixelIndex + 1] = color.y;
+	colorBuffer[pixelIndex + 2] = color.z;
 }
 
 void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
