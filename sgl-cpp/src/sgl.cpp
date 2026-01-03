@@ -548,6 +548,8 @@ void sglSphere(const float x, const float y, const float z,
 
 std::vector<Material> materials;
 
+int MATERIAL_ID_COUNTER = 0;
+
 void sglMaterial(const float r, const float g, const float b, const float kd,
                  const float ks, const float shine, const float T,
                  const float ior) {
@@ -558,8 +560,9 @@ void sglMaterial(const float r, const float g, const float b, const float kd,
 	SGLContext& ctx = _contexts[_currentContext];
 
 	ctx.currentMaterial = Material(r, g, b, kd, ks, shine, T, ior);
+	ctx.currentMaterial.identifier = MATERIAL_ID_COUNTER++;
 
-	// materials.push_back(ctx.currentMaterial);
+	materials.push_back(ctx.currentMaterial);
 }
 
 void sglPointLight(const float x, const float y, const float z, const float r,
@@ -767,6 +770,14 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 		}
 	}
 
+	// for testing purposes, return now
+	if (closestHit) {
+		return {closestHit->material->r, closestHit->material->g,
+		        closestHit->material->b};
+	} else {
+		return {0, 0, 0};
+	}
+
 	if (!closestHit) {
 		if (ctx.envMap.width == -1) {
 			return {ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]};
@@ -865,10 +876,11 @@ void sglRayTraceScene() {
 	int width = ctx.width;
 	int height = ctx.height;
 
-	/* if (useGPU) {
-	    prepare_cuda(ctx.objects, materials, ctx);
-	    return;
-	} */
+	if (useGPU) {
+		cudaRayTracing(ctx.objects, materials, ctx, ctx.colorBuffer.data(),
+		               width, height, inverseMVP, cameraPos);
+		return;
+	}
 
 	float ndcX, ndcY, ndcZ = -1;
 	for (int x = 0; x < width; x++) {
@@ -881,6 +893,11 @@ void sglRayTraceScene() {
 			pixelWorldPos.x /= pixelWorldPos.w;
 			pixelWorldPos.y /= pixelWorldPos.w;
 			pixelWorldPos.z /= pixelWorldPos.w;
+			if (x == 256) {
+				std::cout << "Pixel (256,256) world pos: " << pixelWorldPos.x
+				          << ", " << pixelWorldPos.y << ", " << pixelWorldPos.z
+				          << " and w=" << pixelWorldPos.w << std::endl;
+			}
 			pixelWorldPos.w = 1.0f;
 
 			// get the vector from camera through the pixel
@@ -927,4 +944,5 @@ void sglEmissiveMaterial(const float r, const float g, const float b,
 	SGLContext& ctx = _contexts[_currentContext];
 
 	ctx.currentMaterial = Material(r, g, b, c0, c1, c2);
+	ctx.currentMaterial.identifier = MATERIAL_ID_COUNTER++;
 }

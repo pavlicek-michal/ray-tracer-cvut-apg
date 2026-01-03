@@ -1,9 +1,9 @@
 #ifndef SGL_CUDA_H
 #define SGL_CUDA_H
 
+#include "sgl_context.h"
 #include "sgl_math.h"
 #include "sgl_raytracing.h"
-#include "sgl_context.h"
 
 #include <cuda_runtime.h>
 #include <vector>
@@ -24,14 +24,20 @@ struct MaterialGPU {
 	int identifier;
 };
 
+MaterialGPU createMaterialGPU(const Material& mat);
+
 bool isEmissiveMaterialGPU(const MaterialGPU& mat);
 bool isReflectiveMaterialGPU(const MaterialGPU& mat);
 bool isRefractiveMaterialGPU(const MaterialGPU& mat);
 
-void prepare_cuda(
-    const std::vector<std::unique_ptr<Object>>& objects, 
-    const std::vector<Material>& materials, 
-    SGLContext& ctx
-);
+void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
+                    const std::vector<Material>& materials, SGLContext& ctx,
+                    float* colorBuffer, int width, int height,
+                    Matrix& inverseMV, Vector& cameraPos);
+
+void launchKernels(float* colorBuffer, int width, int height,
+                   TriangleGPU* triangles, int numTriangles,
+                   MaterialGPU* materials, int numMaterials,
+                   float* inverseMVPData, float3 cameraPos);
 
 #endif

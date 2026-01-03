@@ -5,6 +5,8 @@
 #include <cmath>
 #include <memory>
 #include <optional>
+#include <stdio.h>
+#include <vector>
 
 #define MAX_DEPTH 9
 #define E 0.01f
@@ -21,6 +23,8 @@ struct PointLight {
 	Vector intensity; // RGB
 };
 
+static int globalIdentifier = 0;
+
 class Material {
   public:
 	float r;
@@ -36,7 +40,11 @@ class Material {
 	float c0, c1, c2;
 	bool isEmmisiveMat;
 
-	Material() : r(1), g(1), b(1), kd(1), ks(0), shine(0), T(0), ior(1) {}
+	int identifier;
+
+	Material()
+	    : r(1), g(1), b(1), kd(1), ks(0), shine(0), T(0), ior(1), c0(0), c1(0),
+	      c2(0), isEmmisiveMat(false) {}
 
 	Material(float r, float g, float b, float kd, float ks, float shine,
 	         float T, float ior)
