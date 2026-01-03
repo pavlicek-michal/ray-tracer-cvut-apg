@@ -6,12 +6,6 @@
 __device__ void intersectTriangle(TriangleGPU* tri, float3 direction,
                                   float3 origin, float* tHit,
                                   int* hitMaterialIdx) {
-	// Backface culling
-	/* if (dot(tri->normal, direction) > 0.0f) {
-	    *tHit = -1.0f;
-	    return;
-	} */
-
 	const float EPSILON = 1e-6f;
 
 	float d = dot(tri->normal, direction);
@@ -283,10 +277,6 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 				currentOrigin = hitPoint + reflectedVec * E;
 				currentDirection = reflectedVec;
 
-				color.x += color.x * mat.ks;
-				color.y += color.y * mat.ks;
-				color.z += color.z * mat.ks;
-
 				throughput.x *= mat.ks;
 				throughput.y *= mat.ks;
 				throughput.z *= mat.ks;
@@ -317,10 +307,6 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 					float3 refractedDir = normalize(result);
 					currentOrigin = hitPoint + refractedDir * E;
 					currentDirection = refractedDir;
-
-					color.x += color.x * mat.T;
-					color.y += color.y * mat.T;
-					color.z += color.z * mat.T;
 
 					throughput.x *= mat.T;
 					throughput.y *= mat.T;
