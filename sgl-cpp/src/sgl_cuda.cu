@@ -290,6 +290,42 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 				throughput.x *= mat.ks;
 				throughput.y *= mat.ks;
 				throughput.z *= mat.ks;
+			} else if (mat.T > 0.0f) {
+				float3 n = normalize(normal);
+				float3 incoming = currentDirection;
+
+				float dotProd = dot(incoming, normal);
+
+				float cos, eta;
+				if (dotProd < 0) {
+					// entering
+					cos = -dotProd;
+					eta = 1.0f / mat.ior;
+				} else {
+					// leaving
+					cos = dotProd;
+					eta = mat.ior;
+					n = n * -1.0f;
+				}
+
+				float k = 1.0f - eta * eta * (1.0f - cos * cos);
+
+				if (k >= 0) {
+					float3 result =
+					    (incoming * eta + n * (eta * cos - sqrtf(k)));
+
+					float3 refractedDir = normalize(result);
+					currentOrigin = hitPoint + refractedDir * E;
+					currentDirection = refractedDir;
+
+					color.x += color.x * mat.T;
+					color.y += color.y * mat.T;
+					color.z += color.z * mat.T;
+
+					throughput.x *= mat.T;
+					throughput.y *= mat.T;
+					throughput.z *= mat.T;
+				}
 			} else {
 				break;
 			}
