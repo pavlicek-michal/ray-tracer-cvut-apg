@@ -3,70 +3,8 @@
 #include <cstdio>
 #include <iostream>
 
-__device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
-                         MaterialGPU* material, float3 cameraPosition,
-                         PointLightGPU* lights, int numLights, float* r,
-                         float* g, float* b) {
-	float3 viewDirection = normalize(cameraPosition - surfacePoint);
-
-	for (int i = 0; i < numLights; ++i) {
-		PointLightGPU light = lights[i];
-
-		/*
-		// shadow rays
-		// calculate if the light is visible from the surface point
-		bool visible = true;
-		float3 surfaceToLight = light.position - surfacePoint;
-		float lightDistance = length(surfaceToLight);
-		float3 lightDir = normalize(surfaceToLight);
-
-		Ray shadowRay = {};
-		shadowRay.origin = surfacePoint + lightDir * 0.001f;
-		shadowRay.direction = lightDir;
-		for (auto& object : ctx.objects) {
-		    std::optional<Hit> currentHit = object->intersect(shadowRay);
-
-		    if (!currentHit)
-		        continue;
-
-		    if (currentHit->material == material) {
-		        continue;
-		    }
-
-		    if (currentHit && currentHit->t > E &&
-		        currentHit->t < (lightDistance - E)) {
-		        visible = false;
-		        break;
-		    }
-		}
-
-		if (!visible)
-		    continue;
-		*/
-
-		float3 lightDirection = normalize(light.position - surfacePoint);
-		float nDotL = dot(surfaceNormal, lightDirection);
-		float3 reflectDirection =
-		    normalize(surfaceNormal * (2.0f * nDotL) - lightDirection);
-
-		// Diffuse
-		float diffuseFactor = fmaxf(0.0f, nDotL);
-		*r += (light.intensity.x * material->kd * material->r * diffuseFactor);
-		*g += (light.intensity.y * material->kd * material->g * diffuseFactor);
-		*b += (light.intensity.z * material->kd * material->b * diffuseFactor);
-
-		// Specular
-		float rDotV = dot(reflectDirection, viewDirection);
-		float specularFactor = std::pow(fmaxf(0.0f, rDotV), material->shine);
-		*r += light.intensity.x * material->ks * specularFactor;
-		*g += light.intensity.y * material->ks * specularFactor;
-		*b += light.intensity.z * material->ks * specularFactor;
-	}
-}
-
-__device__ void intersect(TriangleGPU* tri, MaterialGPU* materials,
-                          float3 direction, float3 origin, float* tHit,
-                          int* hitMaterialIdx) {
+__device__ void intersect(TriangleGPU* tri, float3 direction, float3 origin,
+                          float* tHit, int* hitMaterialIdx) {
 	// Backface culling
 	/* if (dot(tri->normal, direction) > 0.0f) {
 	    *tHit = -1.0f;
@@ -122,6 +60,65 @@ __device__ void intersect(TriangleGPU* tri, MaterialGPU* materials,
 	*hitMaterialIdx = tri->materialIdx;
 }
 
+__device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
+                         MaterialGPU* material, float3 cameraPosition,
+                         PointLightGPU* lights, int numLights,
+                         TriangleGPU* triangles, int numTriangles, float* r,
+                         float* g, float* b) {
+	float3 viewDirection = normalize(cameraPosition - surfacePoint);
+
+	for (int i = 0; i < numLights; ++i) {
+		PointLightGPU light = lights[i];
+
+		// shadow rays: calculate if the light is visible from the surface point
+		bool visible = true;
+		float3 surfaceToLight = light.position - surfacePoint;
+		float lightDistance = length(surfaceToLight);
+		float3 lightDir = normalize(surfaceToLight);
+
+		float3 origin = surfacePoint + lightDir * 0.001f;
+		float3 direction = lightDir;
+		for (int j = 0; j < numTriangles; ++j) {
+			TriangleGPU* triangle = &triangles[j];
+
+			float currentT;
+			int currentMaterialIdx;
+			intersect(triangle, direction, origin, &currentT,
+			          &currentMaterialIdx);
+
+			if (currentT < 0)
+				continue;
+
+			if (currentT > E && currentT < (lightDistance - E)) {
+				visible = false;
+				break;
+			}
+		}
+
+		if (!visible) {
+			continue;
+		}
+
+		float3 lightDirection = normalize(light.position - surfacePoint);
+		float nDotL = dot(surfaceNormal, lightDirection);
+		float3 reflectDirection =
+		    normalize(surfaceNormal * (2.0f * nDotL) - lightDirection);
+
+		// Diffuse
+		float diffuseFactor = fmaxf(0.0f, nDotL);
+		*r += (light.intensity.x * material->kd * material->r * diffuseFactor);
+		*g += (light.intensity.y * material->kd * material->g * diffuseFactor);
+		*b += (light.intensity.z * material->kd * material->b * diffuseFactor);
+
+		// Specular
+		float rDotV = dot(reflectDirection, viewDirection);
+		float specularFactor = std::pow(fmaxf(0.0f, rDotV), material->shine);
+		*r += light.intensity.x * material->ks * specularFactor;
+		*g += light.intensity.y * material->ks * specularFactor;
+		*b += light.intensity.z * material->ks * specularFactor;
+	}
+}
+
 __global__ void raytraceKernel(float* colorBuffer, int width, int height,
                                TriangleGPU* triangles, int numTriangles,
                                MaterialGPU* materials, int numMaterials,
@@ -169,8 +166,7 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 	for (int i = 0; i < numTriangles; ++i) {
 		float tHit;
 		int materialIdx;
-		intersect(&triangles[i], materials, dir, cameraPos, &tHit,
-		          &materialIdx);
+		intersect(&triangles[i], dir, cameraPos, &tHit, &materialIdx);
 		if (tHit > 0 && tHit < closestHit) {
 			closestHit = tHit;
 			hitMaterialIdx = materialIdx;
@@ -186,7 +182,7 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 		// phong
 		float r = 0.0f, g = 0.0f, b = 0.0f;
 		phongGPU(hitPoint, normal, &mat, cameraPos, pointLights, numPointLights,
-		         &r, &g, &b);
+		         triangles, numTriangles, &r, &g, &b);
 
 		colorBuffer[pixelIndex + 0] = r;
 		colorBuffer[pixelIndex + 1] = g;

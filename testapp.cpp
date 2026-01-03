@@ -12,8 +12,8 @@
 #define GL_SILENCE_DEPRECATION 1
 #define RUN_UNIT_TESTS true
 
-#define TEST3
-// #define TEST4
+// #define TEST3
+#define TEST4
 // #define TEST5
 
 #ifdef TEST3
