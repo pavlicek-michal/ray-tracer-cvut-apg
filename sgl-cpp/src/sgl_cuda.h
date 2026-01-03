@@ -24,6 +24,12 @@ struct MaterialGPU {
 	int identifier;
 };
 
+struct PointLightGPU {
+	float3 position;
+	float3 intensity;
+};
+PointLightGPU createPointLightGPU(PointLight& light);
+
 MaterialGPU createMaterialGPU(const Material& mat);
 
 bool isEmissiveMaterialGPU(const MaterialGPU& mat);
@@ -31,13 +37,15 @@ bool isReflectiveMaterialGPU(const MaterialGPU& mat);
 bool isRefractiveMaterialGPU(const MaterialGPU& mat);
 
 void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
-                    const std::vector<Material>& materials, SGLContext& ctx,
+                    const std::vector<Material>& materials,
+                    const std::vector<PointLight>& lights, SGLContext& ctx,
                     float* colorBuffer, int width, int height,
                     Matrix& inverseMV, Vector& cameraPos);
 
 void launchKernels(float* colorBuffer, int width, int height,
                    TriangleGPU* triangles, int numTriangles,
                    MaterialGPU* materials, int numMaterials,
+                   PointLightGPU* pointLights, int numPointLights,
                    float* inverseMVPData, float3 cameraPos);
 
 #endif

@@ -630,6 +630,7 @@ Vector phong(const SGLContext& ctx, const Vector& surfacePoint,
 		b += light.intensity.z * material->ks * specularFactor;
 	}
 
+	// emissive triangles as area lights
 	for (const auto& object : ctx.objects) {
 		if (!dynamic_cast<Triangle*>(object.get())) {
 			continue;
@@ -770,13 +771,13 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 		}
 	}
 
-	// for testing purposes, return now
+	/* // for testing purposes, return now
 	if (closestHit) {
-		return {closestHit->material->r, closestHit->material->g,
-		        closestHit->material->b};
+	    return {closestHit->material->r, closestHit->material->g,
+	            closestHit->material->b};
 	} else {
-		return {0, 0, 0};
-	}
+	    return {0, 0, 0};
+	} */
 
 	if (!closestHit) {
 		if (ctx.envMap.width == -1) {
@@ -877,8 +878,9 @@ void sglRayTraceScene() {
 	int height = ctx.height;
 
 	if (useGPU) {
-		cudaRayTracing(ctx.objects, materials, ctx, ctx.colorBuffer.data(),
-		               width, height, inverseMVP, cameraPos);
+		cudaRayTracing(ctx.objects, materials, ctx.lights, ctx,
+		               ctx.colorBuffer.data(), width, height, inverseMVP,
+		               cameraPos);
 		return;
 	}
 
@@ -893,11 +895,6 @@ void sglRayTraceScene() {
 			pixelWorldPos.x /= pixelWorldPos.w;
 			pixelWorldPos.y /= pixelWorldPos.w;
 			pixelWorldPos.z /= pixelWorldPos.w;
-			if (x == 256) {
-				std::cout << "Pixel (256,256) world pos: " << pixelWorldPos.x
-				          << ", " << pixelWorldPos.y << ", " << pixelWorldPos.z
-				          << " and w=" << pixelWorldPos.w << std::endl;
-			}
 			pixelWorldPos.w = 1.0f;
 
 			// get the vector from camera through the pixel

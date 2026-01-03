@@ -54,4 +54,14 @@ __host__ __device__ inline float3 reflect(const float3& vec,
 	                   2 * dotProduct * normal.z - vec.z);
 }
 
+// normalize
+__host__ __device__ inline float3 normalize(const float3& v) {
+	float len = length(v);
+	if (len > 0) {
+		return make_float3(v.x / len, v.y / len, v.z / len);
+	} else {
+		return make_float3(0.0f, 0.0f, 0.0f);
+	}
+}
+
 #endif

@@ -3,6 +3,67 @@
 #include <cstdio>
 #include <iostream>
 
+__device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
+                         MaterialGPU* material, float3 cameraPosition,
+                         PointLightGPU* lights, int numLights, float* r,
+                         float* g, float* b) {
+	float3 viewDirection = normalize(cameraPosition - surfacePoint);
+
+	for (int i = 0; i < numLights; ++i) {
+		PointLightGPU light = lights[i];
+
+		/*
+		// shadow rays
+		// calculate if the light is visible from the surface point
+		bool visible = true;
+		float3 surfaceToLight = light.position - surfacePoint;
+		float lightDistance = length(surfaceToLight);
+		float3 lightDir = normalize(surfaceToLight);
+
+		Ray shadowRay = {};
+		shadowRay.origin = surfacePoint + lightDir * 0.001f;
+		shadowRay.direction = lightDir;
+		for (auto& object : ctx.objects) {
+		    std::optional<Hit> currentHit = object->intersect(shadowRay);
+
+		    if (!currentHit)
+		        continue;
+
+		    if (currentHit->material == material) {
+		        continue;
+		    }
+
+		    if (currentHit && currentHit->t > E &&
+		        currentHit->t < (lightDistance - E)) {
+		        visible = false;
+		        break;
+		    }
+		}
+
+		if (!visible)
+		    continue;
+		*/
+
+		float3 lightDirection = normalize(light.position - surfacePoint);
+		float nDotL = dot(surfaceNormal, lightDirection);
+		float3 reflectDirection =
+		    normalize(surfaceNormal * (2.0f * nDotL) - lightDirection);
+
+		// Diffuse
+		float diffuseFactor = fmaxf(0.0f, nDotL);
+		*r += (light.intensity.x * material->kd * material->r * diffuseFactor);
+		*g += (light.intensity.y * material->kd * material->g * diffuseFactor);
+		*b += (light.intensity.z * material->kd * material->b * diffuseFactor);
+
+		// Specular
+		float rDotV = dot(reflectDirection, viewDirection);
+		float specularFactor = std::pow(fmaxf(0.0f, rDotV), material->shine);
+		*r += light.intensity.x * material->ks * specularFactor;
+		*g += light.intensity.y * material->ks * specularFactor;
+		*b += light.intensity.z * material->ks * specularFactor;
+	}
+}
+
 __device__ void intersect(TriangleGPU* tri, MaterialGPU* materials,
                           float3 direction, float3 origin, float* tHit,
                           int* hitMaterialIdx) {
@@ -64,6 +125,7 @@ __device__ void intersect(TriangleGPU* tri, MaterialGPU* materials,
 __global__ void raytraceKernel(float* colorBuffer, int width, int height,
                                TriangleGPU* triangles, int numTriangles,
                                MaterialGPU* materials, int numMaterials,
+                               PointLightGPU* pointLights, int numPointLights,
                                float* inverseMVPData, float3 cameraPos) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
@@ -90,11 +152,6 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 	pixelWorldPos.y /= wOut;
 	pixelWorldPos.z /= wOut;
 
-	if (x == 256) {
-		printf("Pixel (256,256) world pos: (%f, %f, %f) and w is %f\n",
-		       pixelWorldPos.x, pixelWorldPos.y, pixelWorldPos.z, wOut);
-	}
-
 	float3 dir = make_float3(pixelWorldPos.x - cameraPos.x,
 	                         pixelWorldPos.y - cameraPos.y,
 	                         pixelWorldPos.z - cameraPos.z);
@@ -107,6 +164,8 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 
 	float closestHit = 1e20f;
 	int hitMaterialIdx = -1;
+	float3 hitPoint;
+	float3 normal;
 	for (int i = 0; i < numTriangles; ++i) {
 		float tHit;
 		int materialIdx;
@@ -115,6 +174,8 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 		if (tHit > 0 && tHit < closestHit) {
 			closestHit = tHit;
 			hitMaterialIdx = materialIdx;
+			hitPoint = cameraPos + dir * tHit;
+			normal = triangles[i].normal;
 		}
 	}
 
@@ -122,19 +183,25 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 
 	if (hitMaterialIdx >= 0) {
 		MaterialGPU mat = materials[hitMaterialIdx];
-		colorBuffer[pixelIndex + 0] = mat.r * mat.kd;
-		colorBuffer[pixelIndex + 1] = mat.g * mat.kd;
-		colorBuffer[pixelIndex + 2] = mat.b * mat.kd;
+		// phong
+		float r = 0.0f, g = 0.0f, b = 0.0f;
+		phongGPU(hitPoint, normal, &mat, cameraPos, pointLights, numPointLights,
+		         &r, &g, &b);
+
+		colorBuffer[pixelIndex + 0] = r;
+		colorBuffer[pixelIndex + 1] = g;
+		colorBuffer[pixelIndex + 2] = b;
 	} else {
 		// Background color
-		colorBuffer[pixelIndex + 0] = 1.0f;
+		colorBuffer[pixelIndex + 0] = 0.0f;
 		colorBuffer[pixelIndex + 1] = 0.0f;
-		colorBuffer[pixelIndex + 2] = 0.88f;
+		colorBuffer[pixelIndex + 2] = 0.0f;
 	}
 }
 
 void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
-                    const std::vector<Material>& materials, SGLContext& ctx,
+                    const std::vector<Material>& materials,
+                    const std::vector<PointLight>& lights, SGLContext& ctx,
                     float* colorBuffer, int width, int height,
                     Matrix& inverseMVP, Vector& cameraPos) {
 	// prepare data to be GPU-friendly
@@ -158,6 +225,15 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
 		}
 	}
 
+	// point lights
+	int numPointLights = lights.size();
+	std::vector<PointLightGPU> gpuPointLights;
+	for (size_t i = 0; i < lights.size(); ++i) {
+		PointLightGPU pl =
+		    createPointLightGPU(const_cast<PointLight&>(lights[i]));
+		gpuPointLights.push_back(pl);
+	}
+
 	// inverse model-view matrix to float4x4
 	float inverseMVPData[16];
 	std::copy(inverseMVP.getPointer(), inverseMVP.getPointer() + 16,
@@ -167,13 +243,14 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
 	float3 cameraPosGPU = make_float3(cameraPos.x, cameraPos.y, cameraPos.z);
 
 	launchKernels(colorBuffer, width, height, gpuTris.data(), numTriangles,
-	              gpuMaterials.data(), numMaterials, inverseMVPData,
-	              cameraPosGPU);
+	              gpuMaterials.data(), numMaterials, gpuPointLights.data(),
+	              numPointLights, inverseMVPData, cameraPosGPU);
 }
 
 void launchKernels(float* colorBuffer, int width, int height,
                    TriangleGPU* triangles, int numTriangles,
                    MaterialGPU* materials, int numMaterials,
+                   PointLightGPU* pointLights, int numPointLights,
                    float* inverseMVPData, float3 cameraPos) {
 	// cudaMalloc the necessary data and cudaMemcpy to device
 	TriangleGPU* d_triangles;
@@ -185,6 +262,11 @@ void launchKernels(float* colorBuffer, int width, int height,
 	size_t matSize = numMaterials * sizeof(MaterialGPU);
 	cudaMalloc(&d_materials, matSize);
 	cudaMemcpy(d_materials, materials, matSize, cudaMemcpyHostToDevice);
+
+	PointLightGPU* d_pointLights;
+	size_t lightSize = numPointLights * sizeof(PointLightGPU);
+	cudaMalloc(&d_pointLights, lightSize);
+	cudaMemcpy(d_pointLights, pointLights, lightSize, cudaMemcpyHostToDevice);
 
 	float* d_ColorBuffer;
 	size_t colorBufferSize = width * height * 3 * sizeof(float);
@@ -203,35 +285,11 @@ void launchKernels(float* colorBuffer, int width, int height,
 	dim3 gridSize((width + blockSize.x - 1) / blockSize.x,
 	              (height + blockSize.y - 1) / blockSize.y);
 
-	// print out all the data
-	printf("Launching raytraceKernel with gridSize (%d, %d) and blockSize (%d, "
-	       "%d)\n",
-	       gridSize.x, gridSize.y, blockSize.x, blockSize.y);
-
-	for (int i = 0; i < numMaterials; ++i) {
-		MaterialGPU mat;
-		cudaMemcpy(&mat, &d_materials[i], sizeof(MaterialGPU),
-		           cudaMemcpyDeviceToHost);
-		printf("Material %d: r=%f, g=%f, b=%f, kd=%f, ks=%f, shine=%f, T=%f, "
-		       "ior=%f, c0=%f, c1=%f, c2=%f\n",
-		       i, mat.r, mat.g, mat.b, mat.kd, mat.ks, mat.shine, mat.T,
-		       mat.ior, mat.c0, mat.c1, mat.c2);
-	}
-	for (int i = 0; i < numTriangles; ++i) {
-		TriangleGPU tri;
-		cudaMemcpy(&tri, &d_triangles[i], sizeof(TriangleGPU),
-		           cudaMemcpyDeviceToHost);
-		printf("Triangle %d: v0=(%f, %f, %f), v1=(%f, %f, %f), v2=(%f, %f, "
-		       "%f), materialIdx=%d, normal=(%f, %f, %f)\n",
-		       i, tri.v0.x, tri.v0.y, tri.v0.z, tri.v1.x, tri.v1.y, tri.v1.z,
-		       tri.v2.x, tri.v2.y, tri.v2.z, tri.materialIdx, tri.normal.x,
-		       tri.normal.y, tri.normal.z);
-	}
-
 	// call the kernel
 	raytraceKernel<<<gridSize, blockSize>>>(
 	    d_ColorBuffer, width, height, d_triangles, numTriangles, d_materials,
-	    numMaterials, d_inverseMVPData, cameraPos);
+	    numMaterials, d_pointLights, numPointLights, d_inverseMVPData,
+	    cameraPos);
 
 	// copy results back
 	cudaMemcpy(colorBuffer, d_ColorBuffer, colorBufferSize,
@@ -240,6 +298,7 @@ void launchKernels(float* colorBuffer, int width, int height,
 	// free allocated device memory
 	cudaFree(d_triangles);
 	cudaFree(d_materials);
+	cudaFree(d_pointLights);
 	cudaFree(d_inverseMVPData);
 	cudaFree(d_ColorBuffer);
 }
@@ -329,3 +388,12 @@ bool isEmissiveMaterialGPU(const MaterialGPU& mat) {
 bool isReflectiveMaterialGPU(const MaterialGPU& mat) { return (mat.ks > 0.0f); }
 
 bool isRefractiveMaterialGPU(const MaterialGPU& mat) { return (mat.T > 0.0f); }
+
+PointLightGPU createPointLightGPU(PointLight& light) {
+	PointLightGPU lightGPU;
+	lightGPU.position =
+	    make_float3(light.position.x, light.position.y, light.position.z);
+	lightGPU.intensity =
+	    make_float3(light.intensity.x, light.intensity.y, light.intensity.z);
+	return lightGPU;
+}
