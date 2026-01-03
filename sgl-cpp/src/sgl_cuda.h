@@ -14,8 +14,15 @@ struct TriangleGPU {
 	int materialIdx;
 };
 
-TriangleGPU makeTriangleGPU(float3 v0, float3 v1, float3 v2, int materialIdx);
 TriangleGPU makeTriangleGPU(Vector v0, Vector v1, Vector v2, int materialIdx);
+
+struct SphereGPU {
+	float3 center;
+	float radius;
+	int materialIdx;
+};
+
+SphereGPU makeSphereGPU(Vector center, float radius, int materialIdx);
 
 struct MaterialGPU {
 	float r, g, b;
@@ -43,8 +50,8 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
                     Matrix& inverseMV, Vector& cameraPos);
 
 void launchKernels(float* colorBuffer, int width, int height,
-                   TriangleGPU* triangles, int numTriangles,
-                   MaterialGPU* materials, int numMaterials,
+                   TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
+                   int numSpheres, MaterialGPU* materials, int numMaterials,
                    PointLightGPU* pointLights, int numPointLights,
                    float* inverseMVPData, float3 cameraPos);
 

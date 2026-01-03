@@ -85,12 +85,11 @@ class Object {
 };
 
 class Sphere : public Object {
-  private:
+  public:
 	Vector center;
 	float radius;
 	float radiusSq;
 
-  public:
 	Sphere(const Vector& center, float radius, Material material)
 	    : Object(material), center(center), radius(radius),
 	      radiusSq(radius * radius) {}

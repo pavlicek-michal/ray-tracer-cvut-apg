@@ -19,17 +19,17 @@
 #ifdef TEST3
 #define WIDTH 512
 #define HEIGHT 512
-// #define TEST_3A
+#define TEST_3A
 #define TEST_3B
-// #define TEST_3C
+#define TEST_3C
 #endif
 
 #ifdef TEST4
 #define WIDTH 512
 #define HEIGHT 512
 #define TEST_4A
-// #define TEST_4B
-// #define TEST_4C
+#define TEST_4B
+#define TEST_4C
 #endif
 
 #ifdef TEST5

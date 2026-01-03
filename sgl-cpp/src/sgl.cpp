@@ -771,14 +771,6 @@ Vector traceRay(SGLContext& ctx, Ray ray, int depth) {
 		}
 	}
 
-	/* // for testing purposes, return now
-	if (closestHit) {
-	    return {closestHit->material->r, closestHit->material->g,
-	            closestHit->material->b};
-	} else {
-	    return {0, 0, 0};
-	} */
-
 	if (!closestHit) {
 		if (ctx.envMap.width == -1) {
 			return {ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]};

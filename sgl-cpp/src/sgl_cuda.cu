@@ -3,8 +3,9 @@
 #include <cstdio>
 #include <iostream>
 
-__device__ void intersect(TriangleGPU* tri, float3 direction, float3 origin,
-                          float* tHit, int* hitMaterialIdx) {
+__device__ void intersectTriangle(TriangleGPU* tri, float3 direction,
+                                  float3 origin, float* tHit,
+                                  int* hitMaterialIdx) {
 	// Backface culling
 	/* if (dot(tri->normal, direction) > 0.0f) {
 	    *tHit = -1.0f;
@@ -60,11 +61,56 @@ __device__ void intersect(TriangleGPU* tri, float3 direction, float3 origin,
 	*hitMaterialIdx = tri->materialIdx;
 }
 
+__device__ void intersectSphere(SphereGPU* sphere, float3 direction,
+                                float3 origin, float* tHit,
+                                int* hitMaterialIdx) {
+	float3 L = origin - sphere->center;
+	float a = dot(direction, direction);
+	float b = 2 * dot(direction, L);
+	float c = dot(L, L) - sphere->radius * sphere->radius;
+
+	float Det = b * b - 4 * a * c;
+
+	float final_t = -1.0f;
+
+	if (Det < 0) {
+		*tHit = -1.0f;
+		return;
+	} else if (Det == 0) {
+		float t = -b / (2 * a);
+		if (t > 0) {
+			final_t = t;
+		} else {
+			*tHit = -1.0f;
+			return;
+		}
+	} else {
+		float t1 = (-b + std::sqrt(Det)) / (2 * a);
+		float t2 = (-b - std::sqrt(Det)) / (2 * a);
+
+		// now we want to find the smallest t greater than 0
+		if (t1 > 0 && t2 > 0) {
+			final_t = fminf(t1, t2);
+		} else if (t1 > 0) {
+			final_t = t1;
+		} else if (t2 > 0) {
+			final_t = t2;
+		} else {
+			*tHit = -1.0f;
+			return;
+		}
+	}
+
+	*tHit = final_t;
+	*hitMaterialIdx = sphere->materialIdx;
+}
+
 __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
                          MaterialGPU* material, float3 cameraPosition,
                          PointLightGPU* lights, int numLights,
-                         TriangleGPU* triangles, int numTriangles, float* r,
-                         float* g, float* b) {
+                         TriangleGPU* triangles, int numTriangles,
+                         SphereGPU* spheres, int numSpheres, float* r, float* g,
+                         float* b) {
 	float3 viewDirection = normalize(cameraPosition - surfacePoint);
 
 	for (int i = 0; i < numLights; ++i) {
@@ -76,15 +122,35 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 		float lightDistance = length(surfaceToLight);
 		float3 lightDir = normalize(surfaceToLight);
 
-		float3 origin = surfacePoint + lightDir * 0.001f;
+		float3 origin = surfacePoint + surfaceNormal * 0.001f;
 		float3 direction = lightDir;
 		for (int j = 0; j < numTriangles; ++j) {
 			TriangleGPU* triangle = &triangles[j];
 
 			float currentT;
 			int currentMaterialIdx;
-			intersect(triangle, direction, origin, &currentT,
-			          &currentMaterialIdx);
+			intersectTriangle(triangle, direction, origin, &currentT,
+			                  &currentMaterialIdx);
+
+			if (currentT < 0)
+				continue;
+
+			if (currentT > E && currentT < (lightDistance - E)) {
+				visible = false;
+				break;
+			}
+		}
+		if (!visible) {
+			continue;
+		}
+
+		for (int j = 0; j < numSpheres; ++j) {
+			SphereGPU* sphere = &spheres[j];
+
+			float currentT;
+			int currentMaterialIdx;
+			intersectSphere(sphere, direction, origin, &currentT,
+			                &currentMaterialIdx);
 
 			if (currentT < 0)
 				continue;
@@ -121,6 +187,7 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 
 __global__ void raytraceKernel(float* colorBuffer, int width, int height,
                                TriangleGPU* triangles, int numTriangles,
+                               SphereGPU* spheres, int numSpheres,
                                MaterialGPU* materials, int numMaterials,
                                PointLightGPU* pointLights, int numPointLights,
                                float* inverseMVPData, float3 cameraPos) {
@@ -166,7 +233,7 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 	for (int i = 0; i < numTriangles; ++i) {
 		float tHit;
 		int materialIdx;
-		intersect(&triangles[i], dir, cameraPos, &tHit, &materialIdx);
+		intersectTriangle(&triangles[i], dir, cameraPos, &tHit, &materialIdx);
 		if (tHit > 0 && tHit < closestHit) {
 			closestHit = tHit;
 			hitMaterialIdx = materialIdx;
@@ -174,15 +241,34 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 			normal = triangles[i].normal;
 		}
 	}
+	for (int i = 0; i < numSpheres; ++i) {
+		float tHit;
+		int materialIdx;
+		intersectSphere(&spheres[i], dir, cameraPos, &tHit, &materialIdx);
+		if (tHit > 0 && tHit < closestHit) {
+			closestHit = tHit;
+			hitMaterialIdx = materialIdx;
+			hitPoint = cameraPos + dir * tHit;
+			normal = normalize(hitPoint - spheres[i].center);
+		}
+	}
 
 	int pixelIndex = (y * width + x) * 3;
 
-	if (hitMaterialIdx >= 0) {
+	// always make orange 3x3 square in the middle so that i can tell this is
+	// GPU
+	if ((x >= width / 2 - 3 && x <= width / 2 + 3) &&
+	    (y >= height / 2 - 3 && y <= height / 2 + 3)) {
+		colorBuffer[pixelIndex + 0] = 1.0f;
+		colorBuffer[pixelIndex + 1] = 0.5f;
+		colorBuffer[pixelIndex + 2] = 0.0f;
+		return;
+	} else if (hitMaterialIdx >= 0) {
 		MaterialGPU mat = materials[hitMaterialIdx];
 		// phong
 		float r = 0.0f, g = 0.0f, b = 0.0f;
 		phongGPU(hitPoint, normal, &mat, cameraPos, pointLights, numPointLights,
-		         triangles, numTriangles, &r, &g, &b);
+		         triangles, numTriangles, spheres, numSpheres, &r, &g, &b);
 
 		colorBuffer[pixelIndex + 0] = r;
 		colorBuffer[pixelIndex + 1] = g;
@@ -211,13 +297,21 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
 
 	// triangles from std::vector to array of TriangleGPU
 	int numTriangles = 0;
+	int numSpheres = 0;
 	std::vector<TriangleGPU> gpuTris;
+	std::vector<SphereGPU> gpuSpheres;
 	for (size_t i = 0; i < objects.size(); ++i) {
 		Triangle* tri = dynamic_cast<Triangle*>(objects[i].get());
+		Sphere* sph = dynamic_cast<Sphere*>(objects[i].get());
+
 		if (tri) {
 			gpuTris.push_back(makeTriangleGPU(tri->v0, tri->v1, tri->v2,
 			                                  tri->getMaterial()->identifier));
 			numTriangles++;
+		} else if (sph) {
+			gpuSpheres.push_back(makeSphereGPU(sph->center, sph->radius,
+			                                   sph->getMaterial()->identifier));
+			numSpheres++;
 		}
 	}
 
@@ -239,13 +333,14 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
 	float3 cameraPosGPU = make_float3(cameraPos.x, cameraPos.y, cameraPos.z);
 
 	launchKernels(colorBuffer, width, height, gpuTris.data(), numTriangles,
-	              gpuMaterials.data(), numMaterials, gpuPointLights.data(),
-	              numPointLights, inverseMVPData, cameraPosGPU);
+	              gpuSpheres.data(), numSpheres, gpuMaterials.data(),
+	              numMaterials, gpuPointLights.data(), numPointLights,
+	              inverseMVPData, cameraPosGPU);
 }
 
 void launchKernels(float* colorBuffer, int width, int height,
-                   TriangleGPU* triangles, int numTriangles,
-                   MaterialGPU* materials, int numMaterials,
+                   TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
+                   int numSpheres, MaterialGPU* materials, int numMaterials,
                    PointLightGPU* pointLights, int numPointLights,
                    float* inverseMVPData, float3 cameraPos) {
 	// cudaMalloc the necessary data and cudaMemcpy to device
@@ -253,6 +348,11 @@ void launchKernels(float* colorBuffer, int width, int height,
 	size_t triSize = numTriangles * sizeof(TriangleGPU);
 	cudaMalloc(&d_triangles, triSize);
 	cudaMemcpy(d_triangles, triangles, triSize, cudaMemcpyHostToDevice);
+
+	SphereGPU* d_spheres;
+	size_t sphSize = numSpheres * sizeof(SphereGPU);
+	cudaMalloc(&d_spheres, sphSize);
+	cudaMemcpy(d_spheres, spheres, sphSize, cudaMemcpyHostToDevice);
 
 	MaterialGPU* d_materials;
 	size_t matSize = numMaterials * sizeof(MaterialGPU);
@@ -283,9 +383,9 @@ void launchKernels(float* colorBuffer, int width, int height,
 
 	// call the kernel
 	raytraceKernel<<<gridSize, blockSize>>>(
-	    d_ColorBuffer, width, height, d_triangles, numTriangles, d_materials,
-	    numMaterials, d_pointLights, numPointLights, d_inverseMVPData,
-	    cameraPos);
+	    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
+	    numSpheres, d_materials, numMaterials, d_pointLights, numPointLights,
+	    d_inverseMVPData, cameraPos);
 
 	// copy results back
 	cudaMemcpy(colorBuffer, d_ColorBuffer, colorBufferSize,
@@ -316,15 +416,6 @@ MaterialGPU createMaterialGPU(const Material& mat) {
 	return gpuMat;
 }
 
-TriangleGPU makeTriangleGPU(float3 v0, float3 v1, float3 v2, int materialIdx) {
-	TriangleGPU tri;
-	tri.v0 = v0;
-	tri.v1 = v1;
-	tri.v2 = v2;
-	tri.materialIdx = materialIdx;
-	return tri;
-}
-
 TriangleGPU makeTriangleGPU(Vector v0, Vector v1, Vector v2, int materialIdx) {
 	TriangleGPU tri;
 	tri.v0 = make_float3(v0.x, v0.y, v0.z);
@@ -340,6 +431,14 @@ TriangleGPU makeTriangleGPU(Vector v0, Vector v1, Vector v2, int materialIdx) {
 	tri.normal = make_float3(n.x / len, n.y / len, n.z / len);
 
 	return tri;
+}
+
+SphereGPU makeSphereGPU(Vector center, float radius, int materialIdx) {
+	SphereGPU sph;
+	sph.center = make_float3(center.x, center.y, center.z);
+	sph.radius = radius;
+	sph.materialIdx = materialIdx;
+	return sph;
 }
 
 MaterialGPU createMaterialGPU(float r, float g, float b, float kd, float ks,
