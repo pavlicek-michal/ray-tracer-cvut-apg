@@ -1,7 +1,9 @@
-#include "float3_helpers.hpp"
-#include "sgl_cuda.h"
 #include <cstdio>
 #include <iostream>
+
+#include "float3_helpers.hpp"
+#include "kd_tree.h"
+#include "sgl_cuda.h"
 
 float3 clearColorGPU = make_float3(0.0f, 0.0f, 0.0f);
 
@@ -395,6 +397,20 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
 
 	// camera position to float3
 	float3 cameraPosGPU = make_float3(cameraPos.x, cameraPos.y, cameraPos.z);
+
+	// prepare kd tree data
+	std::vector<KDNode> kdNodes;
+	int numNodes = 0;
+	std::vector<int> triangleIndices;
+	int numTriangleIndices = 0;
+
+	// construct kd-tree
+	buildKDTree(gpuTris.data(), numTriangles, kdNodes, numNodes,
+	            triangleIndices, numTriangleIndices);
+
+	// print some stats about the tree
+	std::cout << "KD-Tree constructed with " << numNodes << " nodes and "
+	          << numTriangleIndices << " triangle indices." << std::endl;
 
 	launchKernels(colorBuffer, width, height, gpuTris.data(), numTriangles,
 	              gpuSpheres.data(), numSpheres, gpuMaterials.data(),

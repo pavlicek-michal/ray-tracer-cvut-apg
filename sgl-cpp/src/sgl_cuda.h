@@ -10,6 +10,10 @@
 
 extern float3 clearColorGPU;
 
+struct AABB {
+	float3 min, max;
+};
+
 struct TriangleGPU {
 	float3 v0, v1, v2;
 	float3 normal;

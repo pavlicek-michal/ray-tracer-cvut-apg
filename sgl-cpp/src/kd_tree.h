@@ -1,0 +1,25 @@
+#pragma once
+
+#include "sgl_cuda.h"
+
+struct KDNode {
+	float split;       // The coordinate of the split plane
+	int axis;          // 0:X, 1:Y, 2:Z, 3:Leaf
+	int leftChild;     // Index of left child in the node array
+	int rightChild;    // Index of right child in the node array
+	int triangleStart; // Index into the triangle index buffer (for leaves)
+	int triangleCount; // Number of triangles in this leaf
+};
+
+static const int MAX_TRIANGLES_PER_LEAF = 8;
+static const int MAX_KD_DEPTH = 20;
+
+void buildKDTree(TriangleGPU* triangles, int numTriangles,
+                 std::vector<KDNode>& outNodes, int& outNumNodes,
+                 std::vector<int>& outTriangleIndices,
+                 int& outNumTriangleIndices);
+
+void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
+                 int depth, TriangleGPU* triangles,
+                 std::vector<KDNode>& outNodes,
+                 std::vector<int>& outTriangleIndices);
