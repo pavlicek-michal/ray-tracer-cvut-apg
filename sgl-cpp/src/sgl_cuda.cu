@@ -3,6 +3,8 @@
 #include <cstdio>
 #include <iostream>
 
+float3 clearColorGPU = make_float3(0.0f, 0.0f, 0.0f);
+
 __device__ void intersectTriangle(TriangleGPU* tri, float3 direction,
                                   float3 origin, float* tHit,
                                   int* hitMaterialIdx) {
@@ -185,7 +187,8 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
                                SphereGPU* spheres, int numSpheres,
                                MaterialGPU* materials, int numMaterials,
                                PointLightGPU* pointLights, int numPointLights,
-                               float* inverseMVPData, float3 cameraPos) {
+                               float3 clearColor, float* inverseMVPData,
+                               float3 cameraPos) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
 
@@ -270,21 +273,13 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 			color.y += g * throughput.y;
 			color.z += b * throughput.z;
 
-			if (mat.ks > 0.0f) {
-				float3 incoming = normalize(currentOrigin - hitPoint);
-				float3 reflectedVec = reflect(incoming, normal);
+			bool pathFound = false;
 
-				currentOrigin = hitPoint + reflectedVec * E;
-				currentDirection = reflectedVec;
-
-				throughput.x *= mat.ks;
-				throughput.y *= mat.ks;
-				throughput.z *= mat.ks;
-			} else if (mat.T > 0.0f) {
+			if (mat.T > 0.0f) {
 				float3 n = normalize(normal);
 				float3 incoming = currentDirection;
 
-				float dotProd = dot(incoming, normal);
+				float dotProd = dot(incoming, n);
 
 				float cos, eta;
 				if (dotProd < 0) {
@@ -311,11 +306,32 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 					throughput.x *= mat.T;
 					throughput.y *= mat.T;
 					throughput.z *= mat.T;
+
+					pathFound = true;
 				}
-			} else {
+			}
+
+			if (!pathFound && mat.ks > 0.0f) {
+				float3 incoming = normalize(currentOrigin - hitPoint);
+				float3 reflectedVec = reflect(incoming, normal);
+
+				currentOrigin = hitPoint + reflectedVec * E;
+				currentDirection = reflectedVec;
+
+				throughput.x *= mat.ks;
+				throughput.y *= mat.ks;
+				throughput.z *= mat.ks;
+
+				pathFound = true;
+			}
+
+			if (!pathFound) {
 				break;
 			}
 		} else {
+			color.x += clearColor.x * throughput.x;
+			color.y += clearColor.y * throughput.y;
+			color.z += clearColor.z * throughput.z;
 			break;
 		}
 	}
@@ -332,6 +348,8 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
                     const std::vector<PointLight>& lights, SGLContext& ctx,
                     float* colorBuffer, int width, int height,
                     Matrix& inverseMVP, Vector& cameraPos) {
+	clearColorGPU =
+	    make_float3(ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]);
 	// prepare data to be GPU-friendly
 
 	// materials from std::vector to array of MaterialGPU
@@ -431,7 +449,7 @@ void launchKernels(float* colorBuffer, int width, int height,
 	raytraceKernel<<<gridSize, blockSize>>>(
 	    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
 	    numSpheres, d_materials, numMaterials, d_pointLights, numPointLights,
-	    d_inverseMVPData, cameraPos);
+	    clearColorGPU, d_inverseMVPData, cameraPos);
 
 	// copy results back
 	cudaMemcpy(colorBuffer, d_ColorBuffer, colorBufferSize,

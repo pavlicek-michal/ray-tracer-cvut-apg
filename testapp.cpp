@@ -8,6 +8,7 @@
 //---------------------------------------------------------------------------
 
 /// uncomment the tests you wish to run
+#include <getopt.h>
 
 #define GL_SILENCE_DEPRECATION 1
 #define RUN_UNIT_TESTS true
@@ -469,6 +470,15 @@ void myKeyboard(unsigned char key, int x, int y) {
 #endif
 
 int main(int argc, char** argv) {
+	for (int i = 1; i < argc; ++i) {
+		std::string arg = argv[i];
+		if (arg == "--cpu") {
+			useGPU = false;
+		} else if (arg == "--gpu") {
+			useGPU = true;
+		}
+	}
+
 	runMultiplier = (argc > 1 ? atoi(argv[1]) : 1);
 	resolutionDivisor = (argc > 2 ? atoi(argv[2]) : 1);
 	Width /= resolutionDivisor;
@@ -507,7 +517,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test3a.tga");
+		WriteTGA(
+		    ("results/test3a" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -522,7 +534,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test3b.tga");
+		WriteTGA(
+		    ("results/test3b" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -537,7 +551,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test3c.tga");
+		WriteTGA(
+		    ("results/test3c" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -552,7 +568,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test4a.tga");
+		WriteTGA(
+		    ("results/test4a" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -567,7 +585,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test4b.tga");
+		WriteTGA(
+		    ("results/test4b" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -582,7 +602,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test4c.tga");
+		WriteTGA(
+		    ("results/test4c" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -597,7 +619,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test5a.tga");
+		WriteTGA(
+		    ("results/test5a" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -612,7 +636,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test5b.tga");
+		WriteTGA(
+		    ("results/test5b" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -627,7 +653,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test5c.tga");
+		WriteTGA(
+		    ("results/test5c" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 
@@ -642,7 +670,9 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA("results/test5d.tga");
+		WriteTGA(
+		    ("results/test5d" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
 	}
 #endif
 

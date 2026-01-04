@@ -21,5 +21,3 @@ extern SGLState sgl_state;
 extern std::vector<SGLContext> _contexts; // list of all contexts
 extern int _currentContext;
 extern sglEErrorCode _libStatus;
-
-extern bool useGPU;

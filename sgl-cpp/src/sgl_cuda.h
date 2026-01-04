@@ -8,6 +8,8 @@
 #include <cuda_runtime.h>
 #include <vector>
 
+extern float3 clearColorGPU;
+
 struct TriangleGPU {
 	float3 v0, v1, v2;
 	float3 normal;

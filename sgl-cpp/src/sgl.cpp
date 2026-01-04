@@ -597,9 +597,11 @@ Vector phong(const SGLContext& ctx, const Vector& surfacePoint,
 			if (!currentHit)
 				continue;
 
-			if (currentHit->material == material) {
-				continue;
+			// backface culling
+			/* if (currentHit->material == material) {
+			    continue;
 			}
+ */
 
 			if (currentHit && currentHit->t > E &&
 			    currentHit->t < (lightDistance - E)) {
