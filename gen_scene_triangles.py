@@ -33,7 +33,7 @@ def header():
     print(f"l {SCENE_SIZE//2} {SCENE_SIZE*2} {SCENE_SIZE//2} 1 1 1")
 
 def print_material(mat_type):
-    if mat_type == 'glass':
+    if mat_type == 'glass' and False:
         print(f"f 0.9 0.9 0.9 0.1 0.9 50 0.95 1.5") 
     elif mat_type == 'mirror':
         r = random.uniform(0.8, 1.0)

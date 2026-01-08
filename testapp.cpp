@@ -8,38 +8,46 @@
 //---------------------------------------------------------------------------
 
 /// uncomment the tests you wish to run
-#include <getopt.h>
 
 #define GL_SILENCE_DEPRECATION 1
 #define RUN_UNIT_TESTS true
 
 // #define TEST3
-#define TEST4
+// #define TEST4
 // #define TEST5
+#define TEST6
 
 #ifdef TEST3
 #define WIDTH 512
 #define HEIGHT 512
-#define TEST_3A
+// #define TEST_3A
 #define TEST_3B
-#define TEST_3C
+// #define TEST_3C
 #endif
 
 #ifdef TEST4
 #define WIDTH 512
 #define HEIGHT 512
 #define TEST_4A
-// #define TEST_4B
-// #define TEST_4C
+#define TEST_4B
+#define TEST_4C
 #endif
 
 #ifdef TEST5
 #define WIDTH 512
 #define HEIGHT 512
-// #define TEST_5A
-// #define TEST_5B
+#define TEST_5A
+#define TEST_5B
 #define TEST_5C
 #define TEST_5D
+#endif
+
+#ifdef TEST6
+#define WIDTH 512
+#define HEIGHT 512
+#define TEST_6A
+#define TEST_6B
+// #define TEST_6C
 #endif
 
 #if !defined(USE_GUI) && defined(_MSC_VER)
@@ -672,6 +680,55 @@ int main(int argc, char** argv) {
 		cout << "done in " << time << " sec." << endl;
 		WriteTGA(
 		    ("results/test5d" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
+	}
+#endif
+
+#ifdef TEST_6A
+	{
+		cout << "test 6a..." << flush;
+
+		/// read in the NFF file
+		const char* sceneFile = "million_blocks_mirror.nff";
+		sglSetContext(_contexts[0]);
+		double time = RayTraceScene(sceneFile);
+		totalTime += time;
+
+		cout << "done in " << time << " sec." << endl;
+		WriteTGA(
+		    ("results/test6a" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
+	}
+#endif
+#ifdef TEST_6B
+	{
+		cout << "test 6b..." << flush;
+
+		/// read in the NFF file
+		const char* sceneFile = "million_blocks.nff";
+		sglSetContext(_contexts[0]);
+		double time = RayTraceScene(sceneFile);
+		totalTime += time;
+
+		cout << "done in " << time << " sec." << endl;
+		WriteTGA(
+		    ("results/test6b" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		        .c_str());
+	}
+#endif
+#ifdef TEST_6C
+	{
+		cout << "test 6c..." << flush;
+
+		/// read in the NFF file
+		const char* sceneFile = "rabbit.nff";
+		sglSetContext(_contexts[0]);
+		double time = RayTraceScene(sceneFile);
+		totalTime += time;
+
+		cout << "done in " << time << " sec." << endl;
+		WriteTGA(
+		    ("results/test6c" + std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
 		        .c_str());
 	}
 #endif

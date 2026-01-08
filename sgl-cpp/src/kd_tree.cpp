@@ -34,7 +34,7 @@ AABB calculateAABB(const TriangleGPU* triangles,
 void buildKDTree(TriangleGPU* triangles, int numTriangles,
                  std::vector<KDNode>& outNodes, int& outNumNodes,
                  std::vector<int>& outTriangleIndices,
-                 int& outNumTriangleIndices) {
+                 int& outNumTriangleIndices, AABB& outSceneAABB) {
 	std::cout << "Building KD-Tree with " << numTriangles << " triangles..."
 	          << std::endl;
 
@@ -47,6 +47,7 @@ void buildKDTree(TriangleGPU* triangles, int numTriangles,
 
 	// find AABB of all triangles
 	AABB sceneAABB = calculateAABB(triangles, allIndices);
+	outSceneAABB = sceneAABB;
 
 	// create root node
 	KDNode rootNode;
@@ -66,14 +67,6 @@ void buildKDTree(TriangleGPU* triangles, int numTriangles,
 
 	outNumNodes = outNodes.size();
 	outNumTriangleIndices = outTriangleIndices.size();
-}
-
-float get_component(float3 v, int axis) {
-	if (axis == 0)
-		return v.x;
-	if (axis == 1)
-		return v.y;
-	return v.z;
 }
 
 void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,

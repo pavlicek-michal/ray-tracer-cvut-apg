@@ -10,6 +10,16 @@
 
 extern float3 clearColorGPU;
 
+__device__ __host__ float get_component(float3 v, int axis);
+
+static const int KD_STACK_SIZE = 16;
+
+struct KDStack {
+	int nodeIdx;
+	float tMin;
+	float tMax;
+};
+
 struct AABB {
 	float3 min, max;
 };
@@ -59,6 +69,6 @@ void launchKernels(float* colorBuffer, int width, int height,
                    TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
                    int numSpheres, MaterialGPU* materials, int numMaterials,
                    PointLightGPU* pointLights, int numPointLights,
-                   float* inverseMVPData, float3 cameraPos);
+                   float* inverseMVPData, float3 cameraPos, AABB sceneAABB);
 
 #endif

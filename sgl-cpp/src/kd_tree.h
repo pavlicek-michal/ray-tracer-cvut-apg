@@ -17,7 +17,7 @@ static const int MAX_KD_DEPTH = 20;
 void buildKDTree(TriangleGPU* triangles, int numTriangles,
                  std::vector<KDNode>& outNodes, int& outNumNodes,
                  std::vector<int>& outTriangleIndices,
-                 int& outNumTriangleIndices);
+                 int& outNumTriangleIndices, AABB& outSceneAABB);
 
 void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
                  int depth, TriangleGPU* triangles,
