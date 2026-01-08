@@ -3,12 +3,18 @@
 #include "sgl_cuda.h"
 
 struct KDNode {
-	float split;       // The coordinate of the split plane
-	int axis;          // 0:X, 1:Y, 2:Z, 3:Leaf
-	int leftChild;     // Index of left child in the node array
-	int rightChild;    // Index of right child in the node array
-	int triangleStart; // Index into the triangle index buffer (for leaves)
-	int triangleCount; // Number of triangles in this leaf
+	float split; // The coordinate of the split plane
+	short axis;  // 0:X, 1:Y, 2:Z, 3:Leaf
+
+	union {
+		int leftChild;     // Index of left child in the node array
+		int triangleStart; // Index into the triangle index buffer (for leaves)
+	};
+
+	union {
+		int rightChild;    // Index of right child in the node array
+		int triangleCount; // Number of triangles in this leaf
+	};
 };
 
 static const int MAX_TRIANGLES_PER_LEAF = 8;

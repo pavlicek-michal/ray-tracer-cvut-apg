@@ -874,7 +874,7 @@ void sglRayTraceScene() {
 	if (useGPU) {
 		cudaRayTracing(ctx.objects, materials, ctx.lights, ctx,
 		               ctx.colorBuffer.data(), width, height, inverseMVP,
-		               cameraPos);
+		               cameraPos, KDstrat);
 		return;
 	}
 

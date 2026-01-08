@@ -6,6 +6,8 @@
 SGLState sgl_state;
 std::vector<SGLContext> _contexts; // list of all contexts
 int _currentContext = -1;
+
+KDStrategy KDstrat = KDStrategy::None;
 bool useGPU = true;
 
 /// Current error code.

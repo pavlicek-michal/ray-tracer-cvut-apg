@@ -147,11 +147,11 @@ __device__ __host__ float get_component(float3 v, int axis) {
 	return v.z;
 }
 
-__device__ void traverseKDTree(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
-                               TriangleGPU* triangles, int* triangleIndices,
-                               float& outDistance, int& outMaterialIdx,
-                               float3& outNormal, float3 sceneMin,
-                               float3 sceneMax) {
+__device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
+                              TriangleGPU* triangles, int* triangleIndices,
+                              float& outDistance, int& outMaterialIdx,
+                              float3& outNormal, float3 sceneMin,
+                              float3 sceneMax) {
 	float tMin, tMax;
 	if (!intersectAABB(rayOrigin, rayDir, sceneMin, sceneMax, tMin, tMax)) {
 		outDistance = 1e20f;
@@ -179,6 +179,7 @@ __device__ void traverseKDTree(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 		// check for leaf
 		if (axis == 3) {
 			// for each triangle in the leaf
+			bool foundTriangle = false;
 			for (int i = 0; i < currNode.triangleCount; i++) {
 				int triIdx = triangleIndices[currNode.triangleStart + i];
 				float t;
@@ -189,7 +190,13 @@ __device__ void traverseKDTree(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 					outDistance = t;
 					outMaterialIdx = mIdx;
 					outNormal = triangles[triIdx].normal;
+
+					if (t < tMax)
+						foundTriangle = true;
 				}
+			}
+			if (foundTriangle) {
+				break;
 			}
 
 			if (stackPtr > 0) {
@@ -221,7 +228,7 @@ __device__ void traverseKDTree(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 				far = currNode.leftChild;
 			}
 
-			if (tSplit >= tMax || tSplit <= 0.0f) {
+			if (tSplit >= tMax || tSplit <= 1e-4f) {
 				currNodeIdx = near;
 
 			} else if (tSplit <= tMin) {
@@ -231,6 +238,84 @@ __device__ void traverseKDTree(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 				stack[stackPtr++] = {far, tSplit, tMax};
 				currNodeIdx = near;
 				tMax = tSplit;
+			}
+		}
+	}
+}
+
+__device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
+                                KDNode* kdNodes, TriangleGPU* triangles,
+                                int* triangleIndices, float& outDistance,
+                                int& outMaterialIdx, float3& outNormal,
+                                float3 sceneMin, float3 sceneMax) {
+	const float EPSILON = 1e-2f;
+
+	outDistance = 1e20f;
+	outMaterialIdx = -1;
+
+	float tEnter, tLeave;
+	if (!intersectAABB(rayOrigin, rayDir, sceneMin, sceneMax, tEnter, tLeave)) {
+		outDistance = 1e20f;
+		outMaterialIdx = -1;
+		return;
+	}
+
+	tEnter = fmaxf(tEnter, 0.0f);
+
+	int currNodeIdx = 0;
+
+	float tCurrent = tEnter;
+	float tNodeMax = tLeave;
+	while (tCurrent < tLeave) {
+		KDNode& currNode = kdNodes[currNodeIdx];
+		short axis = currNode.axis;
+
+		if (axis == 3) {
+			// leaf
+			float closestHit = 1e20f;
+			int bestTriIdx = -1;
+			int bestMatIdx = -1;
+			for (int i = 0; i < currNode.triangleCount; i++) {
+				int triIdx = triangleIndices[currNode.triangleStart + i];
+				float hit;
+				int hitMaterial;
+				intersectTriangle(&triangles[triIdx], rayDir, rayOrigin, &hit,
+				                  &hitMaterial);
+				if (hit < closestHit && hit >= tCurrent - EPSILON &&
+				    hit <= tNodeMax + EPSILON) {
+					closestHit = hit;
+					bestMatIdx = triangles[triIdx].materialIdx;
+					bestTriIdx = triIdx;
+				}
+			}
+
+			if (bestTriIdx != -1 && closestHit < tNodeMax + EPSILON) {
+				outDistance = closestHit;
+				outMaterialIdx = bestMatIdx;
+				outNormal = triangles[bestTriIdx].normal;
+				break;
+			} else {
+				currNodeIdx = 0;
+				tCurrent = tNodeMax;
+				tNodeMax = tLeave;
+			}
+		} else {
+			float rayDirAxis = get_component(rayDir, axis);
+			float tSplit = (currNode.split - get_component(rayOrigin, axis)) /
+			               (rayDirAxis == 0 ? 1e20f : rayDirAxis);
+
+			int near =
+			    (rayDirAxis >= 0) ? currNode.leftChild : currNode.rightChild;
+			int far =
+			    (rayDirAxis >= 0) ? currNode.rightChild : currNode.leftChild;
+
+			if (tSplit >= tNodeMax) {
+				currNodeIdx = near;
+			} else if (tSplit <= tCurrent) {
+				currNodeIdx = far;
+			} else {
+				currNodeIdx = near;
+				tNodeMax = tSplit;
 			}
 		}
 	}
@@ -316,14 +401,16 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 	}
 }
 
-__global__ void
-raytraceKernel(float* colorBuffer, int width, int height,
-               TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
-               int numSpheres, MaterialGPU* materials, int numMaterials,
-               PointLightGPU* pointLights, int numPointLights,
-               float3 clearColor, float* inverseMVPData, float3 cameraPos,
-               KDNode* kdNodes, int numKDNodes, int* triangleIndices,
-               int numTriangleIndices, float3 sceneMin, float3 sceneMax) {
+__global__ void raytraceKernel(float* colorBuffer, int width, int height,
+                               TriangleGPU* triangles, int numTriangles,
+                               SphereGPU* spheres, int numSpheres,
+                               MaterialGPU* materials, int numMaterials,
+                               PointLightGPU* pointLights, int numPointLights,
+                               float3 clearColor, float* inverseMVPData,
+                               float3 cameraPos, KDNode* kdNodes,
+                               int numKDNodes, int* triangleIndices,
+                               int numTriangleIndices, float3 sceneMin,
+                               float3 sceneMax, KDStrategy KDstrat) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
 
@@ -364,19 +451,21 @@ raytraceKernel(float* colorBuffer, int width, int height,
 	float3 currentDirection = dir;
 	float3 throughput = make_float3(1.0f, 1.0f, 1.0f);
 
-	bool useKDTree = false;
 	for (int bounce = 0; bounce < 9; bounce++) {
 		float closestHit = 1e20f;
 		int hitMaterialIdx = -1;
 		float3 hitPoint;
 		float3 normal;
 
-		if (useKDTree) {
-			traverseKDTree(currentOrigin, currentDirection, kdNodes, triangles,
-			               triangleIndices, closestHit, hitMaterialIdx, normal,
-			               sceneMin, sceneMax);
-
-		} else {
+		if (KDstrat == KDStrategy::Stack) {
+			stackTraverse(currentOrigin, currentDirection, kdNodes, triangles,
+			              triangleIndices, closestHit, hitMaterialIdx, normal,
+			              sceneMin, sceneMax);
+		} else if (KDstrat == KDStrategy::Restart) {
+			restartTraverse(currentOrigin, currentDirection, kdNodes, triangles,
+			                triangleIndices, closestHit, hitMaterialIdx, normal,
+			                sceneMin, sceneMax);
+		} else if (KDstrat == KDStrategy::None) {
 			// simple loop, replaced by kd-tree
 			for (int i = 0; i < numTriangles; ++i) {
 				float tHit;
@@ -495,7 +584,7 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
                     const std::vector<Material>& materials,
                     const std::vector<PointLight>& lights, SGLContext& ctx,
                     float* colorBuffer, int width, int height,
-                    Matrix& inverseMVP, Vector& cameraPos) {
+                    Matrix& inverseMVP, Vector& cameraPos, KDStrategy KDstrat) {
 	clearColorGPU =
 	    make_float3(ctx.clearColor[0], ctx.clearColor[1], ctx.clearColor[2]);
 	// prepare data to be GPU-friendly
@@ -557,14 +646,15 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
 	launchKernels(colorBuffer, width, height, gpuTris.data(), numTriangles,
 	              gpuSpheres.data(), numSpheres, gpuMaterials.data(),
 	              numMaterials, gpuPointLights.data(), numPointLights,
-	              inverseMVPData, cameraPosGPU, sceneAABB);
+	              inverseMVPData, cameraPosGPU, sceneAABB, KDstrat);
 }
 
 void launchKernels(float* colorBuffer, int width, int height,
                    TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
                    int numSpheres, MaterialGPU* materials, int numMaterials,
                    PointLightGPU* pointLights, int numPointLights,
-                   float* inverseMVPData, float3 cameraPos, AABB sceneAABB) {
+                   float* inverseMVPData, float3 cameraPos, AABB sceneAABB,
+                   KDStrategy KDstrat) {
 	// cudaMalloc the necessary data and cudaMemcpy to device
 	TriangleGPU* d_triangles;
 	size_t triSize = numTriangles * sizeof(TriangleGPU);
@@ -619,7 +709,8 @@ void launchKernels(float* colorBuffer, int width, int height,
 	    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
 	    numSpheres, d_materials, numMaterials, d_pointLights, numPointLights,
 	    clearColorGPU, d_inverseMVPData, cameraPos, d_kd_nodes, numNodes,
-	    d_triangle_indices, numTriangleIndices, sceneAABB.min, sceneAABB.max);
+	    d_triangle_indices, numTriangleIndices, sceneAABB.min, sceneAABB.max,
+	    KDstrat);
 
 	// copy results back
 	cudaMemcpy(colorBuffer, d_ColorBuffer, colorBufferSize,

@@ -36,7 +36,11 @@
 extern "C" {
 #endif
 
+enum class KDStrategy { None = 0, Stack, Restart, SmallStack };
+
 extern bool useGPU;
+extern KDStrategy KDstrat;
+
 //---------------------------------------------------------------------------
 // Data types
 //---------------------------------------------------------------------------

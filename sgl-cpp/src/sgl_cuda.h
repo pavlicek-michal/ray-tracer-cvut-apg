@@ -1,6 +1,7 @@
 #ifndef SGL_CUDA_H
 #define SGL_CUDA_H
 
+#include "sgl.h"
 #include "sgl_context.h"
 #include "sgl_math.h"
 #include "sgl_raytracing.h"
@@ -12,7 +13,8 @@ extern float3 clearColorGPU;
 
 __device__ __host__ float get_component(float3 v, int axis);
 
-static const int KD_STACK_SIZE = 16;
+static const int KD_STACK_SIZE = 32;
+static const int KD_SMALL_STACK_SIZE = 4;
 
 struct KDStack {
 	int nodeIdx;
@@ -63,12 +65,13 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
                     const std::vector<Material>& materials,
                     const std::vector<PointLight>& lights, SGLContext& ctx,
                     float* colorBuffer, int width, int height,
-                    Matrix& inverseMV, Vector& cameraPos);
+                    Matrix& inverseMV, Vector& cameraPos, KDStrategy KDstrat);
 
 void launchKernels(float* colorBuffer, int width, int height,
                    TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
                    int numSpheres, MaterialGPU* materials, int numMaterials,
                    PointLightGPU* pointLights, int numPointLights,
-                   float* inverseMVPData, float3 cameraPos, AABB sceneAABB);
+                   float* inverseMVPData, float3 cameraPos, AABB sceneAABB,
+                   KDStrategy KDstrat);
 
 #endif

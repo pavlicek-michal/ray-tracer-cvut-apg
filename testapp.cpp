@@ -12,9 +12,9 @@
 #define GL_SILENCE_DEPRECATION 1
 #define RUN_UNIT_TESTS true
 
-// #define TEST3
-// #define TEST4
-// #define TEST5
+#define TEST3
+#define TEST4
+#define TEST5
 #define TEST6
 
 #ifdef TEST3
@@ -480,15 +480,36 @@ void myKeyboard(unsigned char key, int x, int y) {
 int main(int argc, char** argv) {
 	for (int i = 1; i < argc; ++i) {
 		std::string arg = argv[i];
+
+		// Hardware Selection
 		if (arg == "--cpu") {
 			useGPU = false;
 		} else if (arg == "--gpu") {
 			useGPU = true;
 		}
+		// KD Strategy Selection
+		else if (arg == "--no-kd") {
+			KDstrat = KDStrategy::None;
+		} else if (arg == "--kd-stack") {
+			KDstrat = KDStrategy::Stack;
+		} else if (arg == "--kd-restart") {
+			KDstrat = KDStrategy::Restart;
+		} else if (arg == "--kd-small-stack") {
+			KDstrat = KDStrategy::SmallStack;
+		}
+		// Handle legacy positional arguments specifically if needed,
+		// OR warn about unknown args.
+		else {
+			std::cerr << "Unknown argument: " << arg << std::endl;
+		}
 	}
 
-	runMultiplier = (argc > 1 ? atoi(argv[1]) : 1);
-	resolutionDivisor = (argc > 2 ? atoi(argv[2]) : 1);
+	// Logic verification
+	std::cout << "GPU Enabled: " << (useGPU ? "Yes" : "No") << "\n";
+	std::cout << "KD Strategy: " << (int)KDstrat << "\n";
+
+	runMultiplier = 1;
+	resolutionDivisor = 1;
 	Width /= resolutionDivisor;
 	Height /= resolutionDivisor;
 
