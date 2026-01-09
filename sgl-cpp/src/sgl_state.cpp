@@ -1,3 +1,8 @@
+/**
+ * @file sgl_state.cpp
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #include "sgl_state.h"
 
 // ---------------------------------------------------------------------------

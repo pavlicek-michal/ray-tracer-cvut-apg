@@ -1,13 +1,13 @@
-//---------------------------------------------------------------------------
-// @file sgl.cpp
-// @brief Implementation of HWI for the course APG @ CVUT FEL
-// @authors
-//     Samuel Manik (maniksam@student.cvut.cz)
-//     Michal Pavlíček (pavlim63@student.cvut.cz)
-// @date 2025-10-16
-// This file contains the internal state and function logic for the SGL API
-// defined in sgl.h.
-//---------------------------------------------------------------------------
+/**
+ * @file sgl.cpp
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ * brief Implementation of HWI for the course APG @ CVUT FEL
+ * @authors
+ *    Samuel Manik (maniksam@student.cvut.cz)
+ *    Michal Pavlíček (pavlim63@student.cvut.cz)
+ * @date 2025-10-16
+ */
+
 #define _USE_MATH_DEFINES
 #include "sgl.h"
 #include "sgl_context.h"

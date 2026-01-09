@@ -1,4 +1,10 @@
+/**
+ * @file sgl_rasterizer.h
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #pragma once
+
 #include "sgl_context.h"
 #include "sgl_math.h"
 #include <vector>
@@ -24,7 +30,6 @@ void lineStrip(SGLContext& ctx, const std::vector<Vector>& vertices);
     between the last and the first vertex.
 */
 void lineLoop(SGLContext& ctx, const std::vector<Vector>& vertices);
-
 
 /**
      Rasterizes a filled, line, or point ellipse.

@@ -1,3 +1,8 @@
+/**
+ * @file kd_tree.h
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #include "kd_tree.h"
 
 #include <iostream>

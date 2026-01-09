@@ -1,4 +1,10 @@
+/**
+ * @file sgl_draw.h
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #pragma once
+
 #include "sgl_context.h"
 #include "sgl_state.h"
 #include <cmath>

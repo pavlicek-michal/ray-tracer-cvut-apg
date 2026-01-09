@@ -1,3 +1,8 @@
+/**
+ * @file sgl_cuda.cu
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #include <cstdio>
 #include <iostream>
 

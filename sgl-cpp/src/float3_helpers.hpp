@@ -1,3 +1,9 @@
+/**
+ * @file float3_helpers.h
+ * @brief Helper functions and operators for float3 type.
+ * @author Gemini (gemini.google.com)
+ */
+
 #ifndef SGL_MATH_H
 #define SGL_MATH_H
 

@@ -1,3 +1,8 @@
+/**
+ * @file sgl_raytracing.h
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #ifndef SGL_RAYTRACING_H
 #define SGL_RAYTRACING_H
 

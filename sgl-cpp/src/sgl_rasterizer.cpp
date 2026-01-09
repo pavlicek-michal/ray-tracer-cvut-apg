@@ -1,3 +1,8 @@
+/**
+ * @file sgl_rasterizer.cpp
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #define _USE_MATH_DEFINES
 #include "sgl_rasterizer.h"
 #include "sgl_draw.h"

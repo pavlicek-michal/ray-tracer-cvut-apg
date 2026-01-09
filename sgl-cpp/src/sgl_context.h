@@ -1,3 +1,8 @@
+/**
+ * @file sgl_context.h
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #pragma once
 
 #include "sgl_raytracing.h"

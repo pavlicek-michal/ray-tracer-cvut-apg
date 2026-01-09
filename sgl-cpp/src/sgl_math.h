@@ -1,4 +1,10 @@
+/**
+ * @file sgl_math.h
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #pragma once
+
 #include <array>
 #include <cmath>
 

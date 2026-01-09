@@ -1,3 +1,8 @@
+/**
+ * @file sgl_transform.cpp
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #include <sgl_context.h>
 #include <sgl_math.h>
 #include <sgl_transform.h>

@@ -1,5 +1,10 @@
+/**
+ * @file sgl_state.h
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
 
 #pragma once
+
 #include <sgl.h>
 #include <sgl_math.h>
 #include <vector>

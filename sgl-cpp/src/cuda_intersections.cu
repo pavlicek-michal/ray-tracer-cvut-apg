@@ -1,3 +1,8 @@
+/**
+ * @file cuda_intersections.cu
+ * @author Michal Pavlíček pavlim63@cvut.cz
+ */
+
 #include "cuda_helpers.h"
 #include "float3_helpers.hpp"
 
