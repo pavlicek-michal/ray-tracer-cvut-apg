@@ -7,7 +7,9 @@
 // Edited: Jakub Hendrich, Daniel Meister, CTU Prague
 //---------------------------------------------------------------------------
 
-/// uncomment the tests you wish to run
+#include <nlohmann/json.hpp>
+using json = nlohmann::json;
+#include <fstream>
 
 #define GL_SILENCE_DEPRECATION 1
 #define RUN_UNIT_TESTS true
@@ -15,7 +17,7 @@
 // #define TEST3
 // #define TEST4
 // #define TEST5
-#define TEST6
+// #define TEST6
 
 #ifdef TEST3
 #define WIDTH 512
@@ -360,7 +362,7 @@ float RayTraceScene(const char* scenename, unsigned int iter = 1) {
 	           nffstore.up.z);
 
 	// compute a ray traced image and store it in the color buffer
-	for (unsigned int i = 0; i < iter; i++)
+	for (unsigned int i = 0; i < runMultiplier; i++)
 		sglRayTraceScene();
 
 	return timer.RealTime();
@@ -477,41 +479,86 @@ void myKeyboard(unsigned char key, int x, int y) {
 
 #endif
 
-int main(int argc, char** argv) {
-	for (int i = 1; i < argc; ++i) {
-		std::string arg = argv[i];
+std::string g_sceneFileName = "cornell-blocks.nff";
 
-		// Hardware Selection
-		if (arg == "--cpu") {
-			useGPU = false;
-		} else if (arg == "--gpu") {
-			useGPU = true;
-		}
-		// KD Strategy Selection
-		else if (arg == "--no-kd") {
-			KDstrat = KDStrategy::None;
-		} else if (arg == "--kd-stack") {
-			KDstrat = KDStrategy::Stack;
-		} else if (arg == "--kd-restart") {
-			KDstrat = KDStrategy::Restart;
-		} else if (arg == "--kd-short-stack") {
-			KDstrat = KDStrategy::ShortStack;
-		}
-		// Handle legacy positional arguments specifically if needed,
-		// OR warn about unknown args.
-		else {
-			std::cerr << "Unknown argument: " << arg << std::endl;
-		}
+void loadConfig(const std::string& path) {
+	std::ifstream f(path);
+	if (!f.is_open()) {
+		std::cerr << "Failed to open " << path << std::endl;
+		return;
 	}
+
+	try {
+		json data = json::parse(f);
+
+		// 1. Window Block
+		if (data.contains("window")) {
+			auto& win = data["window"];
+			if (win.contains("width"))
+				Width = win["width"];
+			if (win.contains("height"))
+				Height = win["height"];
+		}
+
+		// 2. Render Block
+		if (data.contains("render")) {
+			auto& rnd = data["render"];
+			if (rnd.contains("bounces"))
+				std::cout << "Render Bounces: " << rnd["bounces"] << std::endl;
+			if (rnd.contains("strategy")) {
+				useGPU = true;
+				if (rnd["strategy"] == "no-kd") {
+					KDstrat = KDStrategy::None;
+				} else if (rnd["strategy"] == "kd-stack") {
+					KDstrat = KDStrategy::Stack;
+				} else if (rnd["strategy"] == "kd-restart") {
+					KDstrat = KDStrategy::Restart;
+				} else if (rnd["strategy"] == "kd-short-stack") {
+					KDstrat = KDStrategy::ShortStack;
+				} else if (rnd["strategy"] == "cpu") {
+					useGPU = false;
+				}
+			}
+
+			if (rnd.contains("short_stack_size"))
+				std::cout << "Short Stack Size: " << rnd["short_stack_size"]
+				          << std::endl;
+		}
+
+		// 3. KD-Tree Block
+		if (data.contains("kdtree")) {
+			auto& kd = data["kdtree"];
+			if (kd.contains("max_depth"))
+				std::cout << "KD Max Depth: " << kd["max_depth"] << std::endl;
+			if (kd.contains("sah_cost_traversal"))
+				std::cout << "SAH Traversal Cost: " << kd["sah_cost_traversal"]
+				          << std::endl;
+			if (kd.contains("sah_cost_intersection"))
+				std::cout << "SAH Intersection Cost: "
+				          << kd["sah_cost_intersection"] << std::endl;
+		}
+
+		// 4. Scene Block
+		if (data.contains("scene")) {
+			auto& scn = data["scene"];
+			if (scn.contains("file")) {
+				g_sceneFileName = scn["file"].get<std::string>();
+			}
+			if (scn.contains("runMultiplier"))
+				runMultiplier = scn["runMultiplier"];
+		}
+
+	} catch (const json::parse_error& e) {
+		std::cerr << "JSON Parse Error: " << e.what() << std::endl;
+	}
+}
+
+int main(int argc, char** argv) {
+	loadConfig("config.json");
 
 	// Logic verification
 	std::cout << "GPU Enabled: " << (useGPU ? "Yes" : "No") << "\n";
 	std::cout << "KD Strategy: " << (int)KDstrat << "\n";
-
-	runMultiplier = 1;
-	resolutionDivisor = 1;
-	Width /= resolutionDivisor;
-	Height /= resolutionDivisor;
 
 #if USE_GUI
 	// Initialize GLUT
@@ -534,6 +581,20 @@ int main(int argc, char** argv) {
 	// run and benchmark the tests
 	Timer timer;
 	double totalTime = 0;
+
+	if (g_sceneFileName.length() > 0) {
+		cout << "loading scene..." << flush;
+
+		/// read in the NFF file
+		sglSetContext(_contexts[1]);
+		double time = RayTraceScene(g_sceneFileName.c_str(), runMultiplier);
+		totalTime += time;
+
+		cout << "done in " << time << " sec." << endl;
+		WriteTGA(("results/" + g_sceneFileName +
+		          std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
+		             .c_str());
+	}
 
 #ifdef TEST_3A
 	{

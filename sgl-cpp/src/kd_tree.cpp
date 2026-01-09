@@ -102,10 +102,46 @@ void set_component(float3& set, int axis, float val) {
 	}
 }
 
+float3 vec_min(float3 a, float3 b) {
+	return {std::min(a.x, b.x), std::min(a.y, b.y), std::min(a.z, b.z)};
+}
+
+float3 vec_max(float3 a, float3 b) {
+	return {std::max(a.x, b.x), std::max(a.y, b.y), std::max(a.z, b.z)};
+}
+
+// Bin SAH optimization done by Gemini
+struct Bin {
+	AABB bounds;
+	int count = 0;
+
+	Bin() {
+		// Initialize with invalid/inverted bounds so they grow correctly
+		bounds.min = {1e30f, 1e30f, 1e30f};
+		bounds.max = {-1e30f, -1e30f, -1e30f};
+	}
+
+	void grow(const AABB& box) {
+		bounds.min = vec_min(bounds.min, box.min); // component-wise min
+		bounds.max = vec_max(bounds.max, box.max); // component-wise max
+	}
+};
+
+float3 get_triangle_aabb_min(const TriangleGPU& tri) {
+	return {get_triangle_min(tri, 0), get_triangle_min(tri, 1),
+	        get_triangle_min(tri, 2)};
+}
+
+float3 get_triangle_aabb_max(const TriangleGPU& tri) {
+	return {get_triangle_max(tri, 0), get_triangle_max(tri, 1),
+	        get_triangle_max(tri, 2)};
+}
+
 void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
                  int depth, TriangleGPU* triangles,
                  std::vector<KDNode>& outNodes,
                  std::vector<int>& outTriangleIndices) {
+	const int BINS = 8;
 	float parentSA = calculateSA(currentAABB);
 	float leafCost = (float)indices.size() * 3.0f;
 
@@ -115,40 +151,78 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 	float bestCost = std::numeric_limits<float>::max();
 
 	for (int axis = 0; axis < 3; axis++) {
-		std::vector<float> candidates;
+		float minVal = get_component(currentAABB.min, axis);
+		float maxVal = get_component(currentAABB.max, axis);
+		float extent = maxVal - minVal;
+
+		if (extent < 1e-5f)
+			continue; // Axis too small to split
+
+		Bin bins[BINS];
+
+		// 3. Batch triangles into bins (O(N))
 		for (int idx : indices) {
-			candidates.push_back(get_triangle_min(triangles[idx], axis));
-			candidates.push_back(get_triangle_max(triangles[idx], axis));
+			// Calculate triangle centroid for binning
+			float center = (get_triangle_min(triangles[idx], axis) +
+			                get_triangle_max(triangles[idx], axis)) *
+			               0.5f;
+
+			// Map centroid to bin index [0, BINS-1]
+			float binPos = (center - minVal) / extent;
+			int binIdx = std::min(BINS - 1, std::max(0, (int)(binPos * BINS)));
+
+			bins[binIdx].count++;
+
+			// Reconstruct triangle AABB to grow the bin
+			AABB triBox;
+			// (Assuming you have a helper to get full AABB of a triangle)
+			triBox.min = get_triangle_aabb_min(triangles[idx]);
+			triBox.max = get_triangle_aabb_max(triangles[idx]);
+			bins[binIdx].grow(triBox);
 		}
-		std::sort(candidates.begin(), candidates.end());
 
-		for (float position : candidates) {
-			if (position <= get_component(currentAABB.min, axis) ||
-			    position >= get_component(currentAABB.max, axis))
-				continue;
+		// 4. Evaluate split planes between bins (O(BINS))
+		// Plane i splits bins [0..i] (left) and [i+1..N] (right)
 
-			int nLeft = 0, nRight = 0;
-			AABB leftBox = currentAABB, rightBox = currentAABB;
+		// Precompute Left Areas and Counts
+		AABB leftArea[BINS - 1];
+		int leftCount[BINS - 1];
+		AABB accumBox;
+		accumBox.min = {1e30f, 1e30f, 1e30f};
+		accumBox.max = {-1e30f, -1e30f, -1e30f};
+		int accumCount = 0;
 
-			set_component(leftBox.max, axis, position);
-			set_component(rightBox.min, axis, position);
+		for (int i = 0; i < BINS - 1; i++) {
+			accumCount += bins[i].count;
+			accumBox.min = vec_min(accumBox.min, bins[i].bounds.min);
+			accumBox.max = vec_max(accumBox.max, bins[i].bounds.max);
 
-			for (int idx : indices) {
-				if (get_triangle_min(triangles[idx], axis) < position)
-					nLeft++;
-				if (get_triangle_max(triangles[idx], axis) > position)
-					nRight++;
-			}
+			leftCount[i] = accumCount;
+			leftArea[i] = accumBox;
+		}
 
-			float pLeft = calculateSA(leftBox) / parentSA;
-			float pRight = calculateSA(rightBox) / parentSA;
-			float cost =
-			    2.0f + (pLeft * nLeft * 3.0f) + (pRight * nRight * 3.0f);
+		// Sweep Right and Calculate Cost
+		accumBox.min = {1e30f, 1e30f, 1e30f};
+		accumBox.max = {-1e30f, -1e30f, -1e30f};
+		accumCount = 0;
+
+		for (int i = BINS - 2; i >= 0; i--) {
+			accumCount += bins[i + 1].count;
+			accumBox.min = vec_min(accumBox.min, bins[i + 1].bounds.min);
+			accumBox.max = vec_max(accumBox.max, bins[i + 1].bounds.max);
+
+			float pLeft = calculateSA(leftArea[i]) / parentSA;
+			float pRight = calculateSA(accumBox) / parentSA;
+
+			// Simple SAH Cost
+			float cost = 2.0f + (pLeft * leftCount[i] * 3.0f) +
+			             (pRight * accumCount * 3.0f);
 
 			if (cost < bestCost) {
-				bestAxis = axis;
-				bestSplitPos = position;
 				bestCost = cost;
+				bestAxis = axis;
+				// Split position is the boundary between bin i and i+1
+				bestSplitPos = minVal + (extent * ((float)(i + 1) / BINS));
 			}
 		}
 	}

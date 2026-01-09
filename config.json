@@ -5,17 +5,16 @@
   },
   "render": {
     "bounces": 4,
-    "strategy": "short_stack",
-    "short_stack_size": 4,
-    "epsilon": 0.0001
+    "strategy": "kd-short-stack",
+    "short_stack_size": 4
   },
   "kdtree": {
     "max_depth": 20,
-    "triangles_per_leaf": 8,
     "sah_cost_traversal": 2.0,
     "sah_cost_intersection": 3.0
   },
   "scene": {
-    "file": "million_blocks.nff"
+    "file": "million_blocks.nff",
+    "runMultiplier": 1
   }
 }
