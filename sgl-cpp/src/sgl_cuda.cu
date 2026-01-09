@@ -1,9 +1,10 @@
 #include <cstdio>
 #include <iostream>
 
+#include "cuda_intersections.cu"
+#include "cuda_kernels.h"
 #include "float3_helpers.hpp"
 #include "kd_tree.h"
-#include "sgl_cuda.h"
 
 float3 clearColorGPU = make_float3(0.0f, 0.0f, 0.0f);
 
@@ -12,132 +13,6 @@ std::vector<KDNode> kdNodes;
 int numNodes = 0;
 std::vector<int> triangleIndices;
 int numTriangleIndices = 0;
-
-// generated with Gemini
-__device__ bool intersectAABB(float3 rayOrigin, float3 rayDir, float3 boxMin,
-                              float3 boxMax, float& tMin, float& tMax) {
-	float3 invDir =
-	    make_float3(1.0f / rayDir.x, 1.0f / rayDir.y, 1.0f / rayDir.z);
-	float3 t0 = make_float3((boxMin.x - rayOrigin.x) * invDir.x,
-	                        (boxMin.y - rayOrigin.y) * invDir.y,
-	                        (boxMin.z - rayOrigin.z) * invDir.z);
-	float3 t1 = make_float3((boxMax.x - rayOrigin.x) * invDir.x,
-	                        (boxMax.y - rayOrigin.y) * invDir.y,
-	                        (boxMax.z - rayOrigin.z) * invDir.z);
-
-	float3 tmin_v =
-	    make_float3(fminf(t0.x, t1.x), fminf(t0.y, t1.y), fminf(t0.z, t1.z));
-	float3 tmax_v =
-	    make_float3(fmaxf(t0.x, t1.x), fmaxf(t0.y, t1.y), fmaxf(t0.z, t1.z));
-
-	tMin = fmaxf(tmin_v.x, fmaxf(tmin_v.y, tmin_v.z));
-	tMax = fminf(tmax_v.x, fminf(tmax_v.y, tmax_v.z));
-
-	return tMax >= tMin && tMax > 0;
-}
-
-__device__ void intersectTriangle(TriangleGPU* tri, float3 direction,
-                                  float3 origin, float* tHit,
-                                  int* hitMaterialIdx) {
-	const float EPSILON = 1e-6f;
-
-	float d = dot(tri->normal, direction);
-	// Ray is parallel to triangle plane
-	if (fabsf(d) < EPSILON) {
-		*tHit = -1.0f;
-		return;
-	}
-
-	float t = dot(tri->normal, tri->v0 - origin) / d;
-	// Intersection is behind the ray origin
-	if (t < 0) {
-		*tHit = -1.0f;
-		return;
-	}
-
-	float3 P = origin + (direction * t);
-
-	// Edge 0
-	float3 edge0 = tri->v1 - tri->v0;
-	float3 vp0 = P - tri->v0;
-	float3 C = cross(edge0, vp0);
-	if (dot(tri->normal, C) < 0) {
-		*tHit = -1.0f;
-		return;
-	}
-
-	// Edge 1
-	float3 edge1 = tri->v2 - tri->v1;
-	float3 vp1 = P - tri->v1;
-	C = cross(edge1, vp1);
-	if (dot(tri->normal, C) < 0) {
-		*tHit = -1.0f;
-		return;
-	}
-
-	// Edge 2
-	float3 edge2 = tri->v0 - tri->v2;
-	float3 vp2 = P - tri->v2;
-	C = cross(edge2, vp2);
-	if (dot(tri->normal, C) < 0) {
-		*tHit = -1.0f;
-		return;
-	}
-
-	*tHit = t;
-	*hitMaterialIdx = tri->materialIdx;
-}
-
-__device__ void intersectSphere(SphereGPU* sphere, float3 direction,
-                                float3 origin, float* tHit,
-                                int* hitMaterialIdx) {
-	float3 L = origin - sphere->center;
-	float a = dot(direction, direction);
-	float b = 2 * dot(direction, L);
-	float c = dot(L, L) - sphere->radius * sphere->radius;
-
-	float Det = b * b - 4 * a * c;
-	float sqrtDet = sqrtf(Det);
-
-	float final_t = -1.0f;
-
-	if (Det < 0) {
-		*tHit = -1.0f;
-		return;
-
-	} else if (Det == 0) {
-		float t = -b / (2 * a);
-		if (t > 0) {
-			final_t = t;
-
-		} else {
-			*tHit = -1.0f;
-			return;
-		}
-
-	} else {
-		float t1 = (-b + sqrtDet) / (2 * a);
-		float t2 = (-b - sqrtDet) / (2 * a);
-
-		// now we want to find the smallest t greater than 0
-		if (t1 > 0 && t2 > 0) {
-			final_t = fminf(t1, t2);
-
-		} else if (t1 > 0) {
-			final_t = t1;
-
-		} else if (t2 > 0) {
-			final_t = t2;
-
-		} else {
-			*tHit = -1.0f;
-			return;
-		}
-	}
-
-	*tHit = final_t;
-	*hitMaterialIdx = sphere->materialIdx;
-}
 
 __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
                               TriangleGPU* triangles, int* triangleIndices,
@@ -178,7 +53,7 @@ __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 				int mIdx;
 				intersectTriangle(&triangles[triIdx], rayDir, rayOrigin, &t,
 				                  &mIdx);
-				if (t > 0.001f && t < outDistance) {
+				if (t > EPSILON && t < outDistance) {
 					outDistance = t;
 					outMaterialIdx = mIdx;
 					outNormal = triangles[triIdx].normal;
@@ -240,8 +115,6 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
                                 int* triangleIndices, float& outDistance,
                                 int& outMaterialIdx, float3& outNormal,
                                 float3 sceneMin, float3 sceneMax) {
-	const float EPSILON = 1e-2f;
-
 	outDistance = 1e20f;
 	outMaterialIdx = -1;
 
@@ -316,7 +189,6 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
                                    int* triangleIndices, float& outDistance,
                                    int& outMaterialIdx, float3& outNormal,
                                    float3 sceneMin, float3 sceneMax) {
-	const float EPSILON = 1e-2f;
 	outDistance = 1e20f;
 	outMaterialIdx = -1;
 
@@ -407,12 +279,13 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
 	}
 }
 
-__device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
-                         MaterialGPU* material, float3 cameraPosition,
-                         PointLightGPU* lights, int numLights,
-                         TriangleGPU* triangles, int numTriangles,
-                         SphereGPU* spheres, int numSpheres, float* r, float* g,
-                         float* b) {
+template <KDStrategy Strat>
+__device__ void
+phongGPU(float3 surfacePoint, float3 surfaceNormal, MaterialGPU* material,
+         float3 cameraPosition, PointLightGPU* lights, int numLights,
+         TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
+         int numSpheres, KDNode* kdNodes, int* triangleIndices, float3 sceneMin,
+         float3 sceneMax, float* r, float* g, float* b) {
 	float3 viewDirection = normalize(cameraPosition - surfacePoint);
 
 	for (int i = 0; i < numLights; ++i) {
@@ -424,25 +297,51 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 		float lightDistance = length(surfaceToLight);
 		float3 lightDir = normalize(surfaceToLight);
 
-		float3 origin = surfacePoint + lightDir * 0.001f;
+		float3 shadowOrigin = surfacePoint + surfaceNormal * EPSILON;
 		float3 direction = lightDir;
 
-		for (int j = 0; j < numTriangles; ++j) {
-			TriangleGPU* triangle = &triangles[j];
+		if constexpr (Strat == KDStrategy::None) {
+			for (int j = 0; j < numTriangles; ++j) {
+				TriangleGPU* triangle = &triangles[j];
 
-			float currentT;
-			int currentMaterialIdx;
-			intersectTriangle(triangle, direction, origin, &currentT,
-			                  &currentMaterialIdx);
+				float currentT;
+				int currentMaterialIdx;
+				intersectTriangle(triangle, direction, shadowOrigin, &currentT,
+				                  &currentMaterialIdx);
 
-			if (currentT < 0)
-				continue;
+				if (currentT < 0)
+					continue;
 
-			if (currentT > E && currentT < (lightDistance - E)) {
+				if (currentT > EPSILON &&
+				    currentT < (lightDistance - EPSILON)) {
+					visible = false;
+					break;
+				}
+			}
+		} else {
+			float hitDist = 1e20f;
+			int hitMat = -1;
+			float3 hitNorm;
+
+			if constexpr (Strat == KDStrategy::Stack) {
+				stackTraverse(shadowOrigin, lightDir, kdNodes, triangles,
+				              triangleIndices, hitDist, hitMat, hitNorm,
+				              sceneMin, sceneMax);
+			} else if constexpr (Strat == KDStrategy::Restart) {
+				restartTraverse(shadowOrigin, lightDir, kdNodes, triangles,
+				                triangleIndices, hitDist, hitMat, hitNorm,
+				                sceneMin, sceneMax);
+			} else if constexpr (Strat == KDStrategy::ShortStack) {
+				shortStackTraverse(shadowOrigin, lightDir, kdNodes, triangles,
+				                   triangleIndices, hitDist, hitMat, hitNorm,
+				                   sceneMin, sceneMax);
+			}
+
+			if (hitMat != -1 && hitDist < lightDistance - EPSILON) {
 				visible = false;
-				break;
 			}
 		}
+
 		if (!visible) {
 			continue;
 		}
@@ -452,13 +351,13 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 
 			float currentT;
 			int currentMaterialIdx;
-			intersectSphere(sphere, direction, origin, &currentT,
+			intersectSphere(sphere, direction, shadowOrigin, &currentT,
 			                &currentMaterialIdx);
 
 			if (currentT < 0)
 				continue;
 
-			if (currentT > E && currentT < (lightDistance - E)) {
+			if (currentT > EPSILON && currentT < (lightDistance - EPSILON)) {
 				visible = false;
 				break;
 			}
@@ -481,23 +380,22 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 
 		// Specular
 		float rDotV = dot(reflectDirection, viewDirection);
-		float specularFactor = std::pow(fmaxf(0.0f, rDotV), material->shine);
+		float specularFactor = powf(fmaxf(0.0f, rDotV), material->shine);
 		*r += light.intensity.x * material->ks * specularFactor;
 		*g += light.intensity.y * material->ks * specularFactor;
 		*b += light.intensity.z * material->ks * specularFactor;
 	}
 }
 
-__global__ void raytraceKernel(float* colorBuffer, int width, int height,
-                               TriangleGPU* triangles, int numTriangles,
-                               SphereGPU* spheres, int numSpheres,
-                               MaterialGPU* materials, int numMaterials,
-                               PointLightGPU* pointLights, int numPointLights,
-                               float3 clearColor, float* inverseMVPData,
-                               float3 cameraPos, KDNode* kdNodes,
-                               int numKDNodes, int* triangleIndices,
-                               int numTriangleIndices, float3 sceneMin,
-                               float3 sceneMax, KDStrategy KDstrat) {
+template <KDStrategy Strat>
+__global__ void
+raytraceKernel(float* colorBuffer, int width, int height,
+               TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
+               int numSpheres, MaterialGPU* materials, int numMaterials,
+               PointLightGPU* pointLights, int numPointLights,
+               float3 clearColor, float* inverseMVPData, float3 cameraPos,
+               KDNode* kdNodes, int numKDNodes, int* triangleIndices,
+               int numTriangleIndices, float3 sceneMin, float3 sceneMax) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
 
@@ -544,29 +442,28 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 		float3 hitPoint;
 		float3 normal;
 
-		if (KDstrat == KDStrategy::Stack) {
+		if constexpr (Strat == KDStrategy::Stack) {
 			stackTraverse(currentOrigin, currentDirection, kdNodes, triangles,
 			              triangleIndices, closestHit, hitMaterialIdx, normal,
 			              sceneMin, sceneMax);
-		} else if (KDstrat == KDStrategy::Restart) {
+		} else if constexpr (Strat == KDStrategy::Restart) {
 			restartTraverse(currentOrigin, currentDirection, kdNodes, triangles,
 			                triangleIndices, closestHit, hitMaterialIdx, normal,
 			                sceneMin, sceneMax);
-		} else if (KDstrat == KDStrategy::ShortStack) {
+		} else if constexpr (Strat == KDStrategy::ShortStack) {
 			shortStackTraverse(currentOrigin, currentDirection, kdNodes,
 			                   triangles, triangleIndices, closestHit,
 			                   hitMaterialIdx, normal, sceneMin, sceneMax);
-		} else if (KDstrat == KDStrategy::None) {
+		} else if constexpr (Strat == KDStrategy::None) {
 			// simple loop, replaced by kd-tree
 			for (int i = 0; i < numTriangles; ++i) {
 				float tHit;
 				int materialIdx;
 				intersectTriangle(&triangles[i], currentDirection,
 				                  currentOrigin, &tHit, &materialIdx);
-				if (tHit > 0.001f && tHit < closestHit) {
+				if (tHit > EPSILON && tHit < closestHit) {
 					closestHit = tHit;
 					hitMaterialIdx = materialIdx;
-					hitPoint = currentOrigin + currentDirection * tHit;
 					normal = triangles[i].normal;
 				}
 			}
@@ -577,7 +474,7 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 			int materialIdx;
 			intersectSphere(&spheres[i], currentDirection, currentOrigin, &tHit,
 			                &materialIdx);
-			if (tHit > 0.001f && tHit < closestHit) {
+			if (tHit > EPSILON && tHit < closestHit) {
 				closestHit = tHit;
 				hitMaterialIdx = materialIdx;
 				hitPoint = currentOrigin + currentDirection * tHit;
@@ -591,9 +488,10 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 			MaterialGPU mat = materials[hitMaterialIdx];
 			float r = 0.0f, g = 0.0f, b = 0.0f;
 
-			phongGPU(hitPoint, normal, &mat, currentOrigin, pointLights,
-			         numPointLights, triangles, numTriangles, spheres,
-			         numSpheres, &r, &g, &b);
+			phongGPU<Strat>(hitPoint, normal, &mat, currentOrigin, pointLights,
+			                numPointLights, triangles, numTriangles, spheres,
+			                numSpheres, kdNodes, triangleIndices, sceneMin,
+			                sceneMax, &r, &g, &b);
 
 			color.x += r * throughput.x;
 			color.y += g * throughput.y;
@@ -627,13 +525,18 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 					    (incoming * eta + n * (eta * cos - sqrtf(k)));
 
 					float3 refractedDir = normalize(result);
-					currentOrigin = hitPoint + refractedDir * E;
+					currentOrigin = hitPoint + refractedDir * EPSILON;
 					currentDirection = refractedDir;
 
 					throughput.x *= mat.T;
 					throughput.y *= mat.T;
 					throughput.z *= mat.T;
 
+					pathFound = true;
+				} else {
+					float3 reflectedVec = reflect(incoming, n);
+					currentOrigin = hitPoint + reflectedVec * EPSILON;
+					currentDirection = reflectedVec;
 					pathFound = true;
 				}
 			}
@@ -642,7 +545,7 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 				float3 incoming = normalize(currentOrigin - hitPoint);
 				float3 reflectedVec = reflect(incoming, normal);
 
-				currentOrigin = hitPoint + reflectedVec * E;
+				currentOrigin = hitPoint + reflectedVec * EPSILON;
 				currentDirection = reflectedVec;
 
 				throughput.x *= mat.ks;
@@ -796,12 +699,40 @@ void launchKernels(float* colorBuffer, int width, int height,
 	              (height + blockSize.y - 1) / blockSize.y);
 
 	// call the kernel
-	raytraceKernel<<<gridSize, blockSize>>>(
-	    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
-	    numSpheres, d_materials, numMaterials, d_pointLights, numPointLights,
-	    clearColorGPU, d_inverseMVPData, cameraPos, d_kd_nodes, numNodes,
-	    d_triangle_indices, numTriangleIndices, sceneAABB.min, sceneAABB.max,
-	    KDstrat);
+	switch (KDstrat) {
+	case KDStrategy::None:
+		raytraceKernel<KDStrategy::None><<<gridSize, blockSize>>>(
+		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
+		    numSpheres, d_materials, numMaterials, d_pointLights,
+		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+		    sceneAABB.min, sceneAABB.max);
+		break;
+	case KDStrategy::Stack:
+		raytraceKernel<KDStrategy::Stack><<<gridSize, blockSize>>>(
+		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
+		    numSpheres, d_materials, numMaterials, d_pointLights,
+		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+		    sceneAABB.min, sceneAABB.max);
+		break;
+	case KDStrategy::Restart:
+		raytraceKernel<KDStrategy::Restart><<<gridSize, blockSize>>>(
+		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
+		    numSpheres, d_materials, numMaterials, d_pointLights,
+		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+		    sceneAABB.min, sceneAABB.max);
+		break;
+	case KDStrategy::ShortStack:
+		raytraceKernel<KDStrategy::ShortStack><<<gridSize, blockSize>>>(
+		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
+		    numSpheres, d_materials, numMaterials, d_pointLights,
+		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+		    sceneAABB.min, sceneAABB.max);
+		break;
+	}
 
 	// copy results back
 	cudaMemcpy(colorBuffer, d_ColorBuffer, colorBufferSize,

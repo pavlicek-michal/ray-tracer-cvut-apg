@@ -23,7 +23,7 @@
 #include <vector>
 
 // CUDA
-#include "sgl_cuda.h"
+#include "cuda_interface.h"
 
 //---------------------------------------------------------------------------
 // setErrCode()
