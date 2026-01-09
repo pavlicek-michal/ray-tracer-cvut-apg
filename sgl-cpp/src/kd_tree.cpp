@@ -5,6 +5,7 @@
 
 #include "kd_tree.h"
 
+#include <algorithm>
 #include <iostream>
 
 AABB calculateAABB(const TriangleGPU* triangles,
@@ -40,10 +41,6 @@ void buildKDTree(TriangleGPU* triangles, int numTriangles,
                  std::vector<KDNode>& outNodes, int& outNumNodes,
                  std::vector<int>& outTriangleIndices,
                  int& outNumTriangleIndices, AABB& outSceneAABB) {
-	std::cout << "Building KD-Tree with " << numTriangles << " triangles..."
-	          << std::endl;
-
-	// temp full indices list
 	std::vector<int> allIndices;
 	allIndices.reserve(numTriangles);
 	for (int i = 0; i < numTriangles; i++) {
@@ -74,11 +71,89 @@ void buildKDTree(TriangleGPU* triangles, int numTriangles,
 	outNumTriangleIndices = outTriangleIndices.size();
 }
 
+float calculateSA(const AABB& aabb) {
+	float dx = aabb.max.x - aabb.min.x;
+	float dy = aabb.max.y - aabb.min.y;
+	float dz = aabb.max.z - aabb.min.z;
+	return 2.0f * (dx * dy + dy * dz + dz * dx);
+}
+
+float get_triangle_min(const TriangleGPU& triangle, int axis) {
+	float v0 = get_component(triangle.v0, axis);
+	float v1 = get_component(triangle.v1, axis);
+	float v2 = get_component(triangle.v2, axis);
+	return std::min({v0, v1, v2});
+}
+
+float get_triangle_max(const TriangleGPU& triangle, int axis) {
+	float v0 = get_component(triangle.v0, axis);
+	float v1 = get_component(triangle.v1, axis);
+	float v2 = get_component(triangle.v2, axis);
+	return std::max({v0, v1, v2});
+}
+
+void set_component(float3& set, int axis, float val) {
+	if (axis == 0) {
+		set.x = val;
+	} else if (axis == 1) {
+		set.y = val;
+	} else if (axis == 2) {
+		set.z = val;
+	}
+}
+
 void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
                  int depth, TriangleGPU* triangles,
                  std::vector<KDNode>& outNodes,
                  std::vector<int>& outTriangleIndices) {
-	if (indices.size() <= MAX_TRIANGLES_PER_LEAF || depth >= MAX_KD_DEPTH) {
+	float parentSA = calculateSA(currentAABB);
+	float leafCost = (float)indices.size() * 3.0f;
+
+	// SAH
+	int bestAxis = -1;
+	float bestSplitPos = -1.0f;
+	float bestCost = std::numeric_limits<float>::max();
+
+	for (int axis = 0; axis < 3; axis++) {
+		std::vector<float> candidates;
+		for (int idx : indices) {
+			candidates.push_back(get_triangle_min(triangles[idx], axis));
+			candidates.push_back(get_triangle_max(triangles[idx], axis));
+		}
+		std::sort(candidates.begin(), candidates.end());
+
+		for (float position : candidates) {
+			if (position <= get_component(currentAABB.min, axis) ||
+			    position >= get_component(currentAABB.max, axis))
+				continue;
+
+			int nLeft = 0, nRight = 0;
+			AABB leftBox = currentAABB, rightBox = currentAABB;
+
+			set_component(leftBox.max, axis, position);
+			set_component(rightBox.min, axis, position);
+
+			for (int idx : indices) {
+				if (get_triangle_min(triangles[idx], axis) < position)
+					nLeft++;
+				if (get_triangle_max(triangles[idx], axis) > position)
+					nRight++;
+			}
+
+			float pLeft = calculateSA(leftBox) / parentSA;
+			float pRight = calculateSA(rightBox) / parentSA;
+			float cost =
+			    2.0f + (pLeft * nLeft * 3.0f) + (pRight * nRight * 3.0f);
+
+			if (cost < bestCost) {
+				bestAxis = axis;
+				bestSplitPos = position;
+				bestCost = cost;
+			}
+		}
+	}
+
+	if (bestCost >= leafCost || depth >= MAX_KD_DEPTH || bestAxis == -1) {
 		KDNode& leafNode = outNodes[nodeID];
 		leafNode.axis = 3;
 		leafNode.triangleStart = outTriangleIndices.size();
@@ -87,56 +162,21 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 			outTriangleIndices.push_back(idx);
 		}
 		return;
-	}
-
-	int axis = depth % 3;
-	float median = 0.5f * (get_component(currentAABB.min, axis) +
-	                       get_component(currentAABB.max, axis));
-
-	// update new AABBs
-	AABB leftAABB = currentAABB;
-	AABB rightAABB = currentAABB;
-	if (axis == 0) {
-		leftAABB.max.x = median;
-		rightAABB.min.x = median;
-	} else if (axis == 1) {
-		leftAABB.max.y = median;
-		rightAABB.min.y = median;
-	} else {
-		leftAABB.max.z = median;
-		rightAABB.min.z = median;
 	}
 
 	// create indices
-	std::vector<int> leftIndices;
-	std::vector<int> rightIndices;
-
+	std::vector<int> leftIndices, rightIndices;
 	for (int idx : indices) {
-		if (get_component(triangles[idx].v0, axis) <= median ||
-		    get_component(triangles[idx].v1, axis) <= median ||
-		    get_component(triangles[idx].v2, axis) <= median) {
+		if (get_triangle_min(triangles[idx], bestAxis) < bestSplitPos)
 			leftIndices.push_back(idx);
-		}
-
-		if (get_component(triangles[idx].v0, axis) >= median ||
-		    get_component(triangles[idx].v1, axis) >= median ||
-		    get_component(triangles[idx].v2, axis) >= median) {
+		if (get_triangle_max(triangles[idx], bestAxis) >= bestSplitPos)
 			rightIndices.push_back(idx);
-		}
 	}
 
-	if (leftIndices.size() == indices.size() ||
-	    rightIndices.size() == indices.size()) {
-		// cannot split further, make leaf
-		KDNode& leafNode = outNodes[nodeID];
-		leafNode.axis = 3;
-		leafNode.triangleStart = outTriangleIndices.size();
-		leafNode.triangleCount = indices.size();
-		for (int idx : indices) {
-			outTriangleIndices.push_back(idx);
-		}
-		return;
-	}
+	AABB leftAABB = currentAABB;
+	AABB rightAABB = currentAABB;
+	set_component(leftAABB.max, bestAxis, bestSplitPos);
+	set_component(rightAABB.min, bestAxis, bestSplitPos);
 
 	// create child nodes
 	KDNode leftNode;
@@ -149,8 +189,8 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 	rightNode.rightChild = -1;
 	int leftIdx = outNodes.size();
 	int rightIdx = outNodes.size() + 1;
-	outNodes[nodeID].axis = axis;
-	outNodes[nodeID].split = median;
+	outNodes[nodeID].axis = bestAxis;
+	outNodes[nodeID].split = bestSplitPos;
 	outNodes[nodeID].leftChild = leftIdx;
 	outNodes[nodeID].rightChild = rightIdx;
 	outNodes.push_back(leftNode);

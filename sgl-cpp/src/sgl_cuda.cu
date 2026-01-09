@@ -703,6 +703,12 @@ void launchKernels(float* colorBuffer, int width, int height,
 	dim3 gridSize((width + blockSize.x - 1) / blockSize.x,
 	              (height + blockSize.y - 1) / blockSize.y);
 
+	// timing
+	cudaEvent_t start, stop;
+	cudaEventCreate(&start);
+	cudaEventCreate(&stop);
+
+	cudaEventRecord(start);
 	// call the kernel
 	switch (KDstrat) {
 	case KDStrategy::None:
@@ -738,6 +744,12 @@ void launchKernels(float* colorBuffer, int width, int height,
 		    sceneAABB.min, sceneAABB.max);
 		break;
 	}
+	cudaEventRecord(stop);
+
+	cudaEventSynchronize(stop);
+	float milliseconds = 0;
+	cudaEventElapsedTime(&milliseconds, start, stop);
+	printf("GPU Time: %.4f ms\n", milliseconds);
 
 	// copy results back
 	cudaMemcpy(colorBuffer, d_ColorBuffer, colorBufferSize,
