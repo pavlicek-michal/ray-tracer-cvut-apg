@@ -36,7 +36,7 @@
 extern "C" {
 #endif
 
-enum class KDStrategy { None = 0, Stack, Restart, SmallStack };
+enum class KDStrategy { None = 0, Stack, Restart, ShortStack };
 
 extern bool useGPU;
 extern KDStrategy KDstrat;

@@ -494,8 +494,8 @@ int main(int argc, char** argv) {
 			KDstrat = KDStrategy::Stack;
 		} else if (arg == "--kd-restart") {
 			KDstrat = KDStrategy::Restart;
-		} else if (arg == "--kd-small-stack") {
-			KDstrat = KDStrategy::SmallStack;
+		} else if (arg == "--kd-short-stack") {
+			KDstrat = KDStrategy::ShortStack;
 		}
 		// Handle legacy positional arguments specifically if needed,
 		// OR warn about unknown args.

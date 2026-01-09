@@ -13,8 +13,12 @@ extern float3 clearColorGPU;
 
 __device__ __host__ float get_component(float3 v, int axis);
 
-static const int KD_STACK_SIZE = 32;
-static const int KD_SMALL_STACK_SIZE = 4;
+static const int KD_STACK_SIZE = 24;
+static const int KD_SHORT_STACK_SIZE = 4;
+struct StackEntry {
+	int idx;
+	float tMax;
+};
 
 struct KDStack {
 	int nodeIdx;

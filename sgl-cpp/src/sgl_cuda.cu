@@ -255,8 +255,6 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 
 	float tEnter, tLeave;
 	if (!intersectAABB(rayOrigin, rayDir, sceneMin, sceneMax, tEnter, tLeave)) {
-		outDistance = 1e20f;
-		outMaterialIdx = -1;
 		return;
 	}
 
@@ -293,7 +291,7 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 				outDistance = closestHit;
 				outMaterialIdx = bestMatIdx;
 				outNormal = triangles[bestTriIdx].normal;
-				break;
+				return;
 			} else {
 				currNodeIdx = 0;
 				tCurrent = tNodeMax;
@@ -316,6 +314,102 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 			} else {
 				currNodeIdx = near;
 				tNodeMax = tSplit;
+			}
+		}
+	}
+}
+
+__device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
+                                   KDNode* kdNodes, TriangleGPU* triangles,
+                                   int* triangleIndices, float& outDistance,
+                                   int& outMaterialIdx, float3& outNormal,
+                                   float3 sceneMin, float3 sceneMax) {
+	const float EPSILON = 1e-2f;
+	outDistance = 1e20f;
+	outMaterialIdx = -1;
+
+	float tEnter, tLeave;
+	if (!intersectAABB(rayOrigin, rayDir, sceneMin, sceneMax, tEnter, tLeave)) {
+		return;
+	}
+
+	float tMin = fmaxf(tEnter, 0.0f);
+	float tMax = tLeave;
+
+	StackEntry stack[KD_SHORT_STACK_SIZE];
+	int stackPointer = 0;
+
+	int currNodeIdx = 0;
+	while (tMin < tLeave) {
+		KDNode& currNode = kdNodes[currNodeIdx];
+		short axis = currNode.axis;
+
+		if (axis == 3) {
+			// leaf
+			float closestHit = 1e20f;
+			int bestTriIdx = -1;
+			int bestMatIdx = -1;
+			for (int i = 0; i < currNode.triangleCount; i++) {
+				int triIdx = triangleIndices[currNode.triangleStart + i];
+				float hit;
+				int hitMaterial;
+				intersectTriangle(&triangles[triIdx], rayDir, rayOrigin, &hit,
+				                  &hitMaterial);
+				if (hit < closestHit && hit >= tMin - EPSILON &&
+				    hit <= tMax + EPSILON) {
+					closestHit = hit;
+					bestMatIdx = triangles[triIdx].materialIdx;
+					bestTriIdx = triIdx;
+				}
+			}
+
+			if (bestTriIdx != -1 && closestHit < tMax + EPSILON) {
+				outDistance = closestHit;
+				outMaterialIdx = bestMatIdx;
+				outNormal = triangles[bestTriIdx].normal;
+				return;
+			}
+
+			tMin = tMax;
+			if (stackPointer > 0) {
+				StackEntry& se = stack[--stackPointer];
+				currNodeIdx = se.idx;
+				tMax = se.tMax;
+			} else {
+				if (tMin >= tLeave)
+					break;
+				currNodeIdx = 0;
+				tMax = tLeave;
+			}
+		} else {
+			float rayDirAxis = get_component(rayDir, axis);
+			float tSplit = (currNode.split - get_component(rayOrigin, axis)) /
+			               (rayDirAxis == 0 ? 1e20f : rayDirAxis);
+
+			int near =
+			    (rayDirAxis >= 0) ? currNode.leftChild : currNode.rightChild;
+			int far =
+			    (rayDirAxis >= 0) ? currNode.rightChild : currNode.leftChild;
+
+			if (tSplit >= tMax) {
+				currNodeIdx = near;
+			} else if (tSplit <= tMin) {
+				currNodeIdx = far;
+			} else {
+				// update stack
+				if (stackPointer < KD_SHORT_STACK_SIZE) {
+					// there is space
+					stack[stackPointer++] = {far, tMax};
+				} else {
+					// there is no space
+					for (int i = 1; i < KD_SHORT_STACK_SIZE; i++) {
+						stack[i - 1] = stack[i];
+					}
+					stack[KD_SHORT_STACK_SIZE - 1] = {far, tMax};
+				}
+
+				currNodeIdx = near;
+				tMax = tSplit;
 			}
 		}
 	}
@@ -465,7 +559,13 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 			restartTraverse(currentOrigin, currentDirection, kdNodes, triangles,
 			                triangleIndices, closestHit, hitMaterialIdx, normal,
 			                sceneMin, sceneMax);
-		} else if (KDstrat == KDStrategy::None) {
+		} else if (KDstrat == KDStrategy::ShortStack) {
+			shortStackTraverse(currentOrigin, currentDirection, kdNodes,
+			                   triangles, triangleIndices, closestHit,
+			                   hitMaterialIdx, normal, sceneMin, sceneMax);
+		}
+
+		else if (KDstrat == KDStrategy::None) {
 			// simple loop, replaced by kd-tree
 			for (int i = 0; i < numTriangles; ++i) {
 				float tHit;
