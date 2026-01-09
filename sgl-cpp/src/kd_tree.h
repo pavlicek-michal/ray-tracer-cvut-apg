@@ -1,6 +1,8 @@
 #pragma once
 
-#include "sgl_cuda.h"
+#include <vector>
+
+#include "cuda_helpers.h"
 
 struct KDNode {
 	float split; // The coordinate of the split plane
@@ -29,3 +31,6 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
                  int depth, TriangleGPU* triangles,
                  std::vector<KDNode>& outNodes,
                  std::vector<int>& outTriangleIndices);
+
+AABB calculateAABB(const TriangleGPU* triangles,
+                   const std::vector<int>& indices);

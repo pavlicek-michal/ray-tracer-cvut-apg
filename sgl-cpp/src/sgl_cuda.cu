@@ -139,14 +139,6 @@ __device__ void intersectSphere(SphereGPU* sphere, float3 direction,
 	*hitMaterialIdx = sphere->materialIdx;
 }
 
-__device__ __host__ float get_component(float3 v, int axis) {
-	if (axis == 0)
-		return v.x;
-	if (axis == 1)
-		return v.y;
-	return v.z;
-}
-
 __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
                               TriangleGPU* triangles, int* triangleIndices,
                               float& outDistance, int& outMaterialIdx,
@@ -161,7 +153,7 @@ __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 
 	tMin = fmaxf(tMin, 0.0f);
 
-	KDStack stack[KD_STACK_SIZE];
+	TraversalStackEntry stack[KD_STACK_SIZE];
 	int stackPtr = 0;
 	int currNodeIdx = 0;
 
@@ -336,7 +328,7 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
 	float tMin = fmaxf(tEnter, 0.0f);
 	float tMax = tLeave;
 
-	StackEntry stack[KD_SHORT_STACK_SIZE];
+	RestartStackEntry stack[KD_SHORT_STACK_SIZE];
 	int stackPointer = 0;
 
 	int currNodeIdx = 0;
@@ -372,7 +364,7 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
 
 			tMin = tMax;
 			if (stackPointer > 0) {
-				StackEntry& se = stack[--stackPointer];
+				RestartStackEntry& se = stack[--stackPointer];
 				currNodeIdx = se.idx;
 				tMax = se.tMax;
 			} else {
@@ -434,6 +426,7 @@ __device__ void phongGPU(float3 surfacePoint, float3 surfaceNormal,
 
 		float3 origin = surfacePoint + lightDir * 0.001f;
 		float3 direction = lightDir;
+
 		for (int j = 0; j < numTriangles; ++j) {
 			TriangleGPU* triangle = &triangles[j];
 
@@ -563,9 +556,7 @@ __global__ void raytraceKernel(float* colorBuffer, int width, int height,
 			shortStackTraverse(currentOrigin, currentDirection, kdNodes,
 			                   triangles, triangleIndices, closestHit,
 			                   hitMaterialIdx, normal, sceneMin, sceneMax);
-		}
-
-		else if (KDstrat == KDStrategy::None) {
+		} else if (KDstrat == KDStrategy::None) {
 			// simple loop, replaced by kd-tree
 			for (int i = 0; i < numTriangles; ++i) {
 				float tHit;
@@ -706,13 +697,13 @@ void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
 		Sphere* sph = dynamic_cast<Sphere*>(objects[i].get());
 
 		if (tri) {
-			gpuTris.push_back(makeTriangleGPU(tri->v0, tri->v1, tri->v2,
-			                                  tri->getMaterial()->identifier));
+			gpuTris.push_back(createTriangleGPU(
+			    tri->v0, tri->v1, tri->v2, tri->getMaterial()->identifier));
 			numTriangles++;
 
 		} else if (sph) {
-			gpuSpheres.push_back(makeSphereGPU(sph->center, sph->radius,
-			                                   sph->getMaterial()->identifier));
+			gpuSpheres.push_back(createSphereGPU(
+			    sph->center, sph->radius, sph->getMaterial()->identifier));
 			numSpheres++;
 		}
 	}
@@ -841,7 +832,8 @@ MaterialGPU createMaterialGPU(const Material& mat) {
 	return gpuMat;
 }
 
-TriangleGPU makeTriangleGPU(Vector v0, Vector v1, Vector v2, int materialIdx) {
+TriangleGPU createTriangleGPU(Vector v0, Vector v1, Vector v2,
+                              int materialIdx) {
 	TriangleGPU tri;
 	tri.v0 = make_float3(v0.x, v0.y, v0.z);
 	tri.v1 = make_float3(v1.x, v1.y, v1.z);
@@ -858,56 +850,13 @@ TriangleGPU makeTriangleGPU(Vector v0, Vector v1, Vector v2, int materialIdx) {
 	return tri;
 }
 
-SphereGPU makeSphereGPU(Vector center, float radius, int materialIdx) {
+SphereGPU createSphereGPU(Vector center, float radius, int materialIdx) {
 	SphereGPU sph;
 	sph.center = make_float3(center.x, center.y, center.z);
 	sph.radius = radius;
 	sph.materialIdx = materialIdx;
 	return sph;
 }
-
-MaterialGPU createMaterialGPU(float r, float g, float b, float kd, float ks,
-                              float shine, float T, float ior) {
-	MaterialGPU mat;
-	mat.r = r;
-	mat.g = g;
-	mat.b = b;
-	mat.kd = kd;
-	mat.ks = ks;
-	mat.shine = shine;
-	mat.T = T;
-	mat.ior = ior;
-	mat.identifier = 0;
-
-	return mat;
-}
-
-MaterialGPU createEmissiveMaterialGPU(float r, float g, float b, float c0,
-                                      float c1, float c2) {
-	MaterialGPU mat;
-	mat.r = r;
-	mat.g = g;
-	mat.b = b;
-	mat.kd = 0.0f;
-	mat.ks = 0.0f;
-	mat.shine = 0.0f;
-	mat.T = 0.0f;
-	mat.ior = 1.0f;
-	mat.c0 = c0;
-	mat.c1 = c1;
-	mat.c2 = c2;
-	mat.identifier = 0;
-
-	return mat;
-}
-
-bool isEmissiveMaterialGPU(const MaterialGPU& mat) {
-	return (mat.c0 != 0.0f || mat.c1 != 0.0f || mat.c2 != 0.0f);
-}
-
-bool isReflectiveMaterialGPU(const MaterialGPU& mat) { return (mat.ks > 0.0f); }
-
-bool isRefractiveMaterialGPU(const MaterialGPU& mat) { return (mat.T > 0.0f); }
 
 PointLightGPU createPointLightGPU(PointLight& light) {
 	PointLightGPU lightGPU;
