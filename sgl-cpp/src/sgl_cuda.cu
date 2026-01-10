@@ -135,6 +135,9 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 	float tCurrent = tEnter;
 	float tNodeMax = tLeave;
 	while (tCurrent < tLeave) {
+		if (tCurrent > outDistance)
+			break;
+
 		KDNode& currNode = kdNodes[currNodeIdx];
 		short axis = currNode.axis;
 
@@ -149,8 +152,7 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 				int hitMaterial;
 				intersectTriangle(&triangles[triIdx], rayDir, rayOrigin, &hit,
 				                  &hitMaterial);
-				if (hit < closestHit && hit >= tCurrent - EPSILON &&
-				    hit <= tNodeMax + EPSILON) {
+				if (hit > EPSILON && hit < outDistance) {
 					closestHit = hit;
 					bestMatIdx = triangles[triIdx].materialIdx;
 					bestTriIdx = triIdx;
@@ -169,8 +171,8 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 			}
 		} else {
 			float rayDirAxis = get_component(rayDir, axis);
-			float tSplit = (currNode.split - get_component(rayOrigin, axis)) /
-			               (rayDirAxis == 0 ? 1e20f : rayDirAxis);
+			float tSplit =
+			    (currNode.split - get_component(rayOrigin, axis)) / rayDirAxis;
 
 			int near =
 			    (rayDirAxis >= 0) ? currNode.leftChild : currNode.rightChild;
@@ -224,7 +226,7 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
 				int hitMaterial;
 				intersectTriangle(&triangles[triIdx], rayDir, rayOrigin, &hit,
 				                  &hitMaterial);
-				if (hit < closestHit && hit >= tMin - EPSILON &&
+				if (hit < closestHit && hit > EPSILON &&
 				    hit <= tMax + EPSILON) {
 					closestHit = hit;
 					bestMatIdx = triangles[triIdx].materialIdx;
@@ -252,8 +254,8 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
 			}
 		} else {
 			float rayDirAxis = get_component(rayDir, axis);
-			float tSplit = (currNode.split - get_component(rayOrigin, axis)) /
-			               (rayDirAxis == 0 ? 1e20f : rayDirAxis);
+			float tSplit =
+			    (currNode.split - get_component(rayOrigin, axis)) / rayDirAxis;
 
 			int near =
 			    (rayDirAxis >= 0) ? currNode.leftChild : currNode.rightChild;
