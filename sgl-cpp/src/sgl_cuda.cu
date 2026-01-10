@@ -135,9 +135,6 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 	float tCurrent = tEnter;
 	float tNodeMax = tLeave;
 	while (tCurrent < tLeave) {
-		if (tCurrent > outDistance)
-			break;
-
 		KDNode& currNode = kdNodes[currNodeIdx];
 		short axis = currNode.axis;
 
@@ -152,7 +149,8 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 				int hitMaterial;
 				intersectTriangle(&triangles[triIdx], rayDir, rayOrigin, &hit,
 				                  &hitMaterial);
-				if (hit > EPSILON && hit < outDistance) {
+				if (hit < closestHit && hit >= tCurrent - EPSILON &&
+				    hit <= tNodeMax + EPSILON) {
 					closestHit = hit;
 					bestMatIdx = triangles[triIdx].materialIdx;
 					bestTriIdx = triIdx;
