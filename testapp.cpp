@@ -9,6 +9,7 @@
 
 #include <nlohmann/json.hpp>
 using json = nlohmann::json;
+#include "config.h"
 #include <fstream>
 
 #define GL_SILENCE_DEPRECATION 1
@@ -481,6 +482,7 @@ void myKeyboard(unsigned char key, int x, int y) {
 
 std::string g_sceneFileName = "cornell-blocks.nff";
 
+GlobalConfig hostConfig;
 void loadConfig(const std::string& path) {
 	std::ifstream f(path);
 	if (!f.is_open()) {
@@ -503,8 +505,10 @@ void loadConfig(const std::string& path) {
 		// 2. Render Block
 		if (data.contains("render")) {
 			auto& rnd = data["render"];
-			if (rnd.contains("bounces"))
+			if (rnd.contains("bounces")) {
+				hostConfig.bounces = rnd["bounces"];
 				std::cout << "Render Bounces: " << rnd["bounces"] << std::endl;
+			}
 			if (rnd.contains("strategy")) {
 				useGPU = true;
 				if (rnd["strategy"] == "no-kd") {
@@ -519,23 +523,25 @@ void loadConfig(const std::string& path) {
 					useGPU = false;
 				}
 			}
-
-			if (rnd.contains("short_stack_size"))
-				std::cout << "Short Stack Size: " << rnd["short_stack_size"]
-				          << std::endl;
 		}
 
 		// 3. KD-Tree Block
 		if (data.contains("kdtree")) {
 			auto& kd = data["kdtree"];
-			if (kd.contains("max_depth"))
+			if (kd.contains("max_depth")) {
+				hostConfig.kdMaxDepth = kd["max_depth"];
 				std::cout << "KD Max Depth: " << kd["max_depth"] << std::endl;
-			if (kd.contains("sah_cost_traversal"))
+			}
+			if (kd.contains("sah_cost_traversal")) {
+				hostConfig.sahTraversalCost = kd["sah_cost_traversal"];
 				std::cout << "SAH Traversal Cost: " << kd["sah_cost_traversal"]
 				          << std::endl;
-			if (kd.contains("sah_cost_intersection"))
+			}
+			if (kd.contains("sah_cost_intersection")) {
+				hostConfig.sahIntersectionCost = kd["sah_cost_intersection"];
 				std::cout << "SAH Intersection Cost: "
 				          << kd["sah_cost_intersection"] << std::endl;
+			}
 		}
 
 		// 4. Scene Block
@@ -548,6 +554,7 @@ void loadConfig(const std::string& path) {
 				runMultiplier = scn["runMultiplier"];
 		}
 
+		uploadConfigToGPU(hostConfig);
 	} catch (const json::parse_error& e) {
 		std::cerr << "JSON Parse Error: " << e.what() << std::endl;
 	}

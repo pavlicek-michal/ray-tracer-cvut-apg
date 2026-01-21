@@ -4,6 +4,7 @@
  */
 
 #include "kd_tree.h"
+#include "config.h"
 
 #include <algorithm>
 #include <iostream>
@@ -215,8 +216,10 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 			float pRight = calculateSA(accumBox) / parentSA;
 
 			// Simple SAH Cost
-			float cost = 2.0f + (pLeft * leftCount[i] * 3.0f) +
-			             (pRight * accumCount * 3.0f);
+			float cost =
+			    hostConfig.sahTraversalCost +
+			    (pLeft * leftCount[i] * hostConfig.sahIntersectionCost) +
+			    (pRight * accumCount * hostConfig.sahIntersectionCost);
 
 			if (cost < bestCost) {
 				bestCost = cost;
@@ -227,7 +230,8 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 		}
 	}
 
-	if (bestCost >= leafCost || depth >= MAX_KD_DEPTH || bestAxis == -1) {
+	if (bestCost >= leafCost || depth >= hostConfig.kdMaxDepth ||
+	    bestAxis == -1) {
 		KDNode& leafNode = outNodes[nodeID];
 		leafNode.axis = 3;
 		leafNode.triangleStart = outTriangleIndices.size();

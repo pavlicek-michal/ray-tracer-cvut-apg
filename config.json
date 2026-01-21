@@ -4,9 +4,8 @@
     "height": 512
   },
   "render": {
-    "bounces": 4,
-    "strategy": "kd-short-stack",
-    "short_stack_size": 4
+    "bounces": 9,
+    "strategy": "kd-short-stack"
   },
   "kdtree": {
     "max_depth": 20,

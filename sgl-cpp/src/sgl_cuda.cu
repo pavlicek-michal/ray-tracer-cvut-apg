@@ -6,12 +6,23 @@
 #include <cstdio>
 #include <iostream>
 
+#include "config.h"
 #include "cuda_intersections.cu"
 #include "cuda_kernels.h"
 #include "float3_helpers.hpp"
 #include "kd_tree.h"
 
 float3 clearColorGPU = make_float3(0.0f, 0.0f, 0.0f);
+
+__constant__ GlobalConfig kConfig;
+void uploadConfigToGPU(const GlobalConfig& cpuConfig) {
+	cudaError_t err =
+	    cudaMemcpyToSymbol(kConfig, &cpuConfig, sizeof(GlobalConfig));
+	if (err != cudaSuccess) {
+		std::cerr << "CUDA Config Upload Error: " << cudaGetErrorString(err)
+		          << std::endl;
+	}
+}
 
 // kd tree data
 std::vector<KDNode> kdNodes;
@@ -441,7 +452,7 @@ raytraceKernel(float* colorBuffer, int width, int height,
 	float3 currentDirection = dir;
 	float3 throughput = make_float3(1.0f, 1.0f, 1.0f);
 
-	for (int bounce = 0; bounce < 9; bounce++) {
+	for (int bounce = 0; bounce < kConfig.bounces; bounce++) {
 		float closestHit = 1e20f;
 		int hitMaterialIdx = -1;
 		float3 hitPoint;
