@@ -6,7 +6,7 @@
 #include "cuda_helpers.h"
 #include "float3_helpers.hpp"
 
-static __constant__ float EPSILON = 1e-2f;
+static __constant__ float EPSILON = 1e-3f;
 
 __device__ bool intersectAABB(float3 rayOrigin, float3 rayDir, float3 boxMin,
                               float3 boxMax, float& tMin, float& tMax) {

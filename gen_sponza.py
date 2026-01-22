@@ -1,14 +1,23 @@
 import urllib.request
 import sys
+import zipfile
+import io
 
-# Simplified Sponza OBJ URL
+# Configuration
 SPONZA_URL = "https://raw.githubusercontent.com/jimmiebergmann/Sponza/master/sponza.obj"
 
 def get_sponza_data():
-    print(f"Downloading Sponza geometry...", file=sys.stderr)
+    """Downloads Sponza ZIP, extracts the OBJ, and returns vertices and faces."""
+    print(f"Downloading Sponza atrium (approx. 5MB)...", file=sys.stderr)
+    
     try:
         response = urllib.request.urlopen(SPONZA_URL)
-        content = response.read().decode('utf-8')
+        zip_data = io.BytesIO(response.read())
+        with zipfile.ZipFile(zip_data) as z:
+            # Finding the .obj file in the zip
+            obj_name = [n for n in z.namelist() if n.endswith('sponza.obj')][0]
+            with z.open(obj_name) as f:
+                content = f.read().decode('utf-8')
     except Exception as e:
         print(f"Error: {e}", file=sys.stderr)
         sys.exit(1)
@@ -17,61 +26,55 @@ def get_sponza_data():
     faces = []
     
     for line in content.splitlines():
-        if line.startswith('v '):
-            vertices.append(list(map(float, line.split()[1:])))
-        elif line.startswith('f '):
-            # Handles f v1 v2 v3 and f v1/vt1/vn1 ...
-            parts = line.split()[1:]
-            face = [int(p.split('/')[0]) - 1 for p in parts]
-            faces.append(face)
-            
+        parts = line.split()
+        if not parts: continue
+        
+        if parts[0] == 'v':
+            vertices.append([float(parts[1]), float(parts[2]), float(parts[3])])
+        elif parts[0] == 'f':
+            # Handle OBJ face indices (v/vt/vn)
+            face = [int(p.split('/')[0]) - 1 for p in parts[1:]]
+            # NFF only supports polygons; we split quads/ngons into triangles
+            for i in range(1, len(face) - 1):
+                faces.append([face[0], face[i], face[i+1]])
+                
+    print(f"Loaded {len(vertices)} vertices and {len(faces)} triangles.", file=sys.stderr)
     return vertices, faces
 
 def main():
     vertices, faces = get_sponza_data()
 
     # --- NFF HEADER ---
-    print("b 0.5 0.7 0.9") # Blue sky background
+    print("b 0.5 0.7 0.9")  # Sky blue background
     print("v")
-    print("from 1000 500 0")   # Inside the atrium looking down the hall
+    # Positioned at one end of the atrium looking down the length
+    print("from 1000 500 0")
     print("at 0 500 0")
     print("up 0 1 0")
     print("angle 60")
     print("hither 1.0")
-    print("resolution 800 600")
+    print("resolution 1024 1024")
     
-    # Large overhead sun light
-    print("l 0 2000 0 1 1 1")
+    # Lighting: High intensity point light in the center
+    print("l 0 1000 0 1 1 1")
 
-    # --- MATERIALS ---
-    print("f 0.8 0.8 0.7 0.2 0.8 10 0 1") # Stone material
-
-    # --- SCALING & CENTERING ---
-    # Sponza is large. Let's normalize it to ~2000 units wide.
-    xs = [v[0] for v in vertices]
-    ys = [v[1] for v in vertices]
-    zs = [v[2] for v in vertices]
+    # --- GEOMETRY ---
     
-    min_x, max_x = min(xs), max(xs)
-    min_y, max_y = min(ys), max(ys)
-    min_z, max_z = min(zs), max(zs)
+    # Material: Generic Matte Stone
+    # Format: f r g b kd ks shine transmittance ior
+    print("f 0.8 0.8 0.7 0.9 0.1 5 0 1")
     
-    scale = 2000.0 / (max_x - min_x)
-    
+    # Scale: Sponza units are usually large; no normalization needed 
+    # but we can shift if necessary.
     for f in faces:
-        if len(f) >= 3:
-            # Simple triangulation for N-gons
-            for i in range(1, len(f) - 1):
-                v_indices = [f[0], f[i], f[i+1]]
-                v_str = ""
-                for idx in v_indices:
-                    v = vertices[idx]
-                    # Center and Scale
-                    nx = (v[0] - (min_x + max_x)/2) * scale
-                    ny = (v[1] - min_y) * scale # Ground at Y=0
-                    nz = (v[2] - (min_z + max_z)/2) * scale
-                    v_str += f"{nx:.4f} {ny:.4f} {nz:.4f} "
-                print(f"p 3 {v_str}")
+        v_str = ""
+        for idx in f:
+            v = vertices[idx]
+            # Sponza is centered around origin usually
+            v_str += f"{v[0]:.4f} {v[1]:.4f} {v[2]:.4f} "
+        
+        # NFF polygon: p [num_verts] [v1.x v1.y v1.z ...]
+        print(f"p 3 {v_str}")
 
 if __name__ == "__main__":
     main()

@@ -54,7 +54,7 @@ using json = nlohmann::json;
 #endif
 
 #if !defined(USE_GUI) && defined(_MSC_VER)
-#define USE_GUI 0
+#define USE_GUI 1
 #endif
 
 #ifdef TEST_0A
@@ -864,6 +864,11 @@ int main(int argc, char** argv) {
 	}
 #endif
 	cout << "TotalTime : " << totalTime << endl;
+
+#if USE_GUI
+	// execute main application loop for event processing
+	glutMainLoop();
+#endif
 
 	CleanUp();
 

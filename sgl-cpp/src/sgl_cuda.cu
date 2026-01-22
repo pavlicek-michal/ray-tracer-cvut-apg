@@ -86,7 +86,7 @@ __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 					outMaterialIdx = mIdx;
 					outNormal = triangles[triIdx].normal;
 
-					if (t < tMax)
+					if (t < tMax + EPSILON)
 						foundTriangle = true;
 				}
 			}
@@ -123,12 +123,10 @@ __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 				far = currNode.leftChild;
 			}
 
-			if (tSplit >= tMax || tSplit <= 1e-4f) {
+			if (tSplit >= tMax || tSplit <= 0.0f) {
 				currNodeIdx = near;
-
 			} else if (tSplit <= tMin) {
 				currNodeIdx = far;
-
 			} else {
 				stack[stackPtr++] = {far, tSplit, tMax};
 				currNodeIdx = near;
@@ -202,7 +200,7 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 			int far =
 			    (rayDirAxis >= 0) ? currNode.rightChild : currNode.leftChild;
 
-			if (tSplit >= tNodeMax) {
+			if (tSplit >= tNodeMax || tSplit <= 0.0f) {
 				currNodeIdx = near;
 			} else if (tSplit <= tCurrent) {
 				currNodeIdx = far;
@@ -288,17 +286,14 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
 			int far =
 			    (rayDirAxis >= 0) ? currNode.rightChild : currNode.leftChild;
 
-			if (tSplit >= tMax) {
+			if (tSplit >= tMax || tSplit <= 0.0f) {
 				currNodeIdx = near;
 			} else if (tSplit <= tMin) {
 				currNodeIdx = far;
 			} else {
-				// update stack
 				if (stackPointer < KD_SHORT_STACK_SIZE) {
-					// there is space
 					stack[stackPointer++] = {far, tMax};
 				} else {
-					// there is no space
 					for (int i = 1; i < KD_SHORT_STACK_SIZE; i++) {
 						stack[i - 1] = stack[i];
 					}
@@ -330,7 +325,7 @@ phongGPU(float3 surfacePoint, float3 surfaceNormal, MaterialGPU* material,
 		float lightDistance = length(surfaceToLight);
 		float3 lightDir = normalize(surfaceToLight);
 
-		float3 shadowOrigin = surfacePoint + surfaceNormal * EPSILON;
+		float3 shadowOrigin = surfacePoint + lightDir * EPSILON;
 		float3 direction = lightDir;
 
 		if constexpr (Strat == KDStrategy::None) {
