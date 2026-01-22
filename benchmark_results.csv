@@ -1,0 +1,13 @@
+Scene,Strategy,MRays/s,Avg Steps,NI,NL,Dmax
+cornell-blocks.nff,Stack,197.683,1.77972,0,1,0
+bunny.nff,Stack,8.86549,18.6618,1455,1456,11
+million_blocks.nff,Stack,28.4766,66.2145,567,568,11
+million_blocks_mirror.nff,Stack,9.06419,137.3,572,573,11
+cornell-blocks.nff,Short-Stack,203.822,1.77972,0,1,0
+bunny.nff,Short-Stack,8.85817,18.6925,1455,1456,11
+million_blocks.nff,Short-Stack,28.1381,66.4985,567,568,11
+million_blocks_mirror.nff,Short-Stack,8.49736,137.541,572,573,11
+cornell-blocks.nff,Restart,172.623,1.77972,0,1,0
+bunny.nff,Restart,8.36005,40.626,1455,1456,11
+million_blocks.nff,Restart,22.468,142.033,567,568,11
+million_blocks_mirror.nff,Restart,7.80416,270.592,572,573,11

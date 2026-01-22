@@ -9,6 +9,23 @@
 #include <algorithm>
 #include <iostream>
 
+void calculateStats(const KDNode& node, const std::vector<KDNode>& allNodes,
+                    int currentDepth, KDStats& stats) {
+	if (node.axis == 3) { // Leaf
+		stats.leafNodes++;
+		stats.maxDepth = std::max(stats.maxDepth, currentDepth);
+		stats.totalTrianglesInLeaves += node.triangleCount;
+	} else {
+		stats.innerNodes++;
+		if (node.leftChild != -1)
+			calculateStats(allNodes[node.leftChild], allNodes, currentDepth + 1,
+			               stats);
+		if (node.rightChild != -1)
+			calculateStats(allNodes[node.rightChild], allNodes,
+			               currentDepth + 1, stats);
+	}
+}
+
 AABB calculateAABB(const TriangleGPU* triangles,
                    const std::vector<int>& indices) {
 
@@ -70,6 +87,12 @@ void buildKDTree(TriangleGPU* triangles, int numTriangles,
 
 	outNumNodes = outNodes.size();
 	outNumTriangleIndices = outTriangleIndices.size();
+
+	KDStats stats;
+	if (!outNodes.empty()) {
+		calculateStats(outNodes[0], outNodes, 0, stats);
+	}
+	stats.print();
 }
 
 float calculateSA(const AABB& aabb) {
@@ -142,18 +165,32 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
                  int depth, TriangleGPU* triangles,
                  std::vector<KDNode>& outNodes,
                  std::vector<int>& outTriangleIndices) {
-	const int BINS = 8;
+	if (indices.size() <= 4 || depth >= hostConfig.kdMaxDepth) {
+		KDNode& leafNode = outNodes[nodeID];
+		leafNode.axis = 3;
+		leafNode.triangleStart = outTriangleIndices.size();
+		leafNode.triangleCount = indices.size();
+		for (int idx : indices)
+			outTriangleIndices.push_back(idx);
+		return;
+	}
+
+	const int BINS = 32;
 	float parentSA = calculateSA(currentAABB);
-	float leafCost = (float)indices.size() * 3.0f;
+	float leafCost = (float)indices.size() * hostConfig.sahIntersectionCost;
 
 	// SAH
 	int bestAxis = -1;
 	float bestSplitPos = -1.0f;
 	float bestCost = std::numeric_limits<float>::max();
 
+	AABB tightBounds = calculateAABB(triangles, indices);
+	tightBounds.min = vec_max(tightBounds.min, currentAABB.min);
+	tightBounds.max = vec_min(tightBounds.max, currentAABB.max);
+
 	for (int axis = 0; axis < 3; axis++) {
-		float minVal = get_component(currentAABB.min, axis);
-		float maxVal = get_component(currentAABB.max, axis);
+		float minVal = get_component(tightBounds.min, axis);
+		float maxVal = get_component(tightBounds.max, axis);
 		float extent = maxVal - minVal;
 
 		if (extent < 1e-5f)
@@ -195,8 +232,11 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 
 		for (int i = 0; i < BINS - 1; i++) {
 			accumCount += bins[i].count;
-			accumBox.min = vec_min(accumBox.min, bins[i].bounds.min);
-			accumBox.max = vec_max(accumBox.max, bins[i].bounds.max);
+
+			if (bins[i].count > 0) {
+				accumBox.min = vec_min(accumBox.min, bins[i].bounds.min);
+				accumBox.max = vec_max(accumBox.max, bins[i].bounds.max);
+			}
 
 			leftCount[i] = accumCount;
 			leftArea[i] = accumBox;
@@ -209,11 +249,17 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 
 		for (int i = BINS - 2; i >= 0; i--) {
 			accumCount += bins[i + 1].count;
-			accumBox.min = vec_min(accumBox.min, bins[i + 1].bounds.min);
-			accumBox.max = vec_max(accumBox.max, bins[i + 1].bounds.max);
 
-			float pLeft = calculateSA(leftArea[i]) / parentSA;
-			float pRight = calculateSA(accumBox) / parentSA;
+			if (bins[i + 1].count > 0) {
+				accumBox.min = vec_min(accumBox.min, bins[i + 1].bounds.min);
+				accumBox.max = vec_max(accumBox.max, bins[i + 1].bounds.max);
+			}
+
+			float pLeft = (parentSA > 0.001f)
+			                  ? calculateSA(leftArea[i]) / parentSA
+			                  : 0.0f;
+			float pRight =
+			    (parentSA > 0.001f) ? calculateSA(accumBox) / parentSA : 0.0f;
 
 			// Simple SAH Cost
 			float cost =
@@ -230,29 +276,40 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
 		}
 	}
 
-	if (bestCost >= leafCost || depth >= hostConfig.kdMaxDepth ||
-	    bestAxis == -1) {
+	// create indices
+	std::vector<int> leftIndices, rightIndices;
+	leftIndices.reserve(indices.size());
+	rightIndices.reserve(indices.size());
+	if (bestAxis != -1) {
+		for (int idx : indices) {
+			if (get_triangle_min(triangles[idx], bestAxis) < bestSplitPos)
+				leftIndices.push_back(idx);
+			if (get_triangle_max(triangles[idx], bestAxis) >= bestSplitPos)
+				rightIndices.push_back(idx);
+		}
+	}
+
+	float duplication = (float)(leftIndices.size() + rightIndices.size()) /
+	                    (float)indices.size();
+
+	float maxDup = (depth < 4) ? 1.50f : 1.15f;
+
+	bool shouldStop =
+	    (bestAxis == -1) || (bestCost >= leafCost) || (duplication > maxDup);
+
+	if (shouldStop) {
 		KDNode& leafNode = outNodes[nodeID];
 		leafNode.axis = 3;
 		leafNode.triangleStart = outTriangleIndices.size();
 		leafNode.triangleCount = indices.size();
-		for (int idx : indices) {
+		for (int idx : indices)
 			outTriangleIndices.push_back(idx);
-		}
 		return;
-	}
-
-	// create indices
-	std::vector<int> leftIndices, rightIndices;
-	for (int idx : indices) {
-		if (get_triangle_min(triangles[idx], bestAxis) < bestSplitPos)
-			leftIndices.push_back(idx);
-		if (get_triangle_max(triangles[idx], bestAxis) >= bestSplitPos)
-			rightIndices.push_back(idx);
 	}
 
 	AABB leftAABB = currentAABB;
 	AABB rightAABB = currentAABB;
+
 	set_component(leftAABB.max, bestAxis, bestSplitPos);
 	set_component(rightAABB.min, bestAxis, bestSplitPos);
 

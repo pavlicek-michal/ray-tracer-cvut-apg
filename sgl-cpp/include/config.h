@@ -1,5 +1,7 @@
 #pragma once
 
+enum OutputMode { COLOR, HEATMAP };
+
 struct GlobalConfig {
 	int width;
 	int height;
@@ -7,6 +9,12 @@ struct GlobalConfig {
 	int kdMaxDepth;
 	float sahTraversalCost;
 	float sahIntersectionCost;
+
+	// benchmark
+	int warmupFrames;
+	int iterations;
+	int collectStatistics;
+	OutputMode outputMode;
 };
 
 extern GlobalConfig hostConfig;

@@ -1,0 +1,19 @@
+Config_Depth,Scene,Strategy,MRays/s,Avg Steps,Actual_NI,Actual_Dmax
+11,bunny.nff,Stack,9.00172,18.6618,1455,11
+11,million_blocks_mirror.nff,Stack,9.09613,137.3,572,11
+11,bunny.nff,Short-Stack,8.81877,18.6925,1455,11
+11,million_blocks_mirror.nff,Short-Stack,8.45778,137.541,572,11
+11,bunny.nff,Restart,8.3098,40.626,1455,11
+11,million_blocks_mirror.nff,Restart,7.61791,270.592,572,11
+15,bunny.nff,Stack,8.79634,19.2725,1824,15
+15,million_blocks_mirror.nff,Stack,9.2146,138.128,588,12
+15,bunny.nff,Short-Stack,8.76983,19.3146,1824,15
+15,million_blocks_mirror.nff,Short-Stack,8.96672,138.378,588,12
+15,bunny.nff,Restart,7.49657,42.6649,1824,15
+15,million_blocks_mirror.nff,Restart,7.853,273.13,588,12
+20,bunny.nff,Stack,8.85323,19.2725,1828,19
+20,million_blocks_mirror.nff,Stack,9.19079,138.128,588,12
+20,bunny.nff,Short-Stack,8.74466,19.3146,1828,19
+20,million_blocks_mirror.nff,Short-Stack,8.9683,138.378,588,12
+20,bunny.nff,Restart,7.51571,42.6649,1828,19
+20,million_blocks_mirror.nff,Restart,7.70691,273.13,588,12

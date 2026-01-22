@@ -1,19 +1,25 @@
 {
-  "window": {
-    "width": 512,
-    "height": 512
-  },
-  "render": {
-    "bounces": 9,
-    "strategy": "kd-short-stack"
-  },
-  "kdtree": {
-    "max_depth": 20,
-    "sah_cost_traversal": 2.0,
-    "sah_cost_intersection": 3.0
-  },
-  "scene": {
-    "file": "million_blocks.nff",
-    "runMultiplier": 1
-  }
+    "window": {
+        "width": 512,
+        "height": 512
+    },
+    "render": {
+        "bounces": 9,
+        "strategy": "kd-restart"
+    },
+    "kdtree": {
+        "max_depth": 20,
+        "sah_cost_traversal": 2.0,
+        "sah_cost_intersection": 5.0
+    },
+    "scene": {
+        "file": "million_blocks_mirror.nff",
+        "runMultiplier": 1
+    },
+    "benchmark": {
+        "warmup_frames": 5,
+        "iterations": 100,
+        "collect_statistics": 1,
+        "output_mode": "color"
+    }
 }

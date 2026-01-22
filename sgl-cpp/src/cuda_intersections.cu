@@ -30,48 +30,38 @@ __device__ bool intersectAABB(float3 rayOrigin, float3 rayDir, float3 boxMin,
 	return tMax >= tMin && tMax > 0;
 }
 
+// generated with Gemini. Previously used the geometric triangle intersection
 __device__ void intersectTriangle(TriangleGPU* tri, float3 direction,
                                   float3 origin, float* tHit,
                                   int* hitMaterialIdx) {
-	float d = dot(tri->normal, direction);
-	// Ray is parallel to triangle plane
-	if (fabsf(d) < EPSILON) {
+	float3 edge1 = tri->v1 - tri->v0;
+	float3 edge2 = tri->v2 - tri->v0;
+	float3 pvec = cross(direction, edge2);
+	float det = dot(edge1, pvec);
+
+	// If determinant is near zero, ray is parallel to triangle
+	if (det > -EPSILON && det < EPSILON) {
 		*tHit = -1.0f;
 		return;
 	}
 
-	float t = dot(tri->normal, tri->v0 - origin) / d;
-	// Intersection is behind the ray origin
-	if (t < 0) {
+	float invDet = 1.0f / det;
+	float3 tvec = origin - tri->v0;
+	float u = dot(tvec, pvec) * invDet;
+	if (u < 0.0f || u > 1.0f) {
 		*tHit = -1.0f;
 		return;
 	}
 
-	float3 P = origin + (direction * t);
-
-	// Edge 0
-	float3 edge0 = tri->v1 - tri->v0;
-	float3 vp0 = P - tri->v0;
-	float3 C = cross(edge0, vp0);
-	if (dot(tri->normal, C) < 0) {
+	float3 qvec = cross(tvec, edge1);
+	float v = dot(direction, qvec) * invDet;
+	if (v < 0.0f || u + v > 1.0f) {
 		*tHit = -1.0f;
 		return;
 	}
 
-	// Edge 1
-	float3 edge1 = tri->v2 - tri->v1;
-	float3 vp1 = P - tri->v1;
-	C = cross(edge1, vp1);
-	if (dot(tri->normal, C) < 0) {
-		*tHit = -1.0f;
-		return;
-	}
-
-	// Edge 2
-	float3 edge2 = tri->v0 - tri->v2;
-	float3 vp2 = P - tri->v2;
-	C = cross(edge2, vp2);
-	if (dot(tri->normal, C) < 0) {
+	float t = dot(edge2, qvec) * invDet;
+	if (t < EPSILON) {
 		*tHit = -1.0f;
 		return;
 	}

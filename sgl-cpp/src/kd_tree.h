@@ -73,3 +73,18 @@ void splitKDNode(int nodeID, const std::vector<int>& indices, AABB currentAABB,
  */
 AABB calculateAABB(const TriangleGPU* triangles,
                    const std::vector<int>& indices);
+
+// stats
+struct KDStats {
+	int innerNodes = 0;
+	int leafNodes = 0;
+	int maxDepth = 0;
+	size_t totalTrianglesInLeaves = 0;
+
+	void print() {
+		printf("STATS_STRUCT,NI:%d,NL:%d,DMAX:%d,TriIndices:%llu\n", innerNodes,
+		       leafNodes, maxDepth, totalTrianglesInLeaves);
+	}
+};
+void calculateStats(const KDNode& node, const std::vector<KDNode>& allNodes,
+                    int currentDepth, KDStats& stats);

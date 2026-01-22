@@ -93,6 +93,7 @@ elseif(SGL_BACKEND STREQUAL "zig")
   add_subdirectory(sgl-zig)
 else()
   message(STATUS "Using C++ backend")
+  set(CMAKE_CUDA_FLAGS "${CMAKE_CUDA_FLAGS} -Xptxas -v")
   add_subdirectory(sgl-cpp)
 endif()
 

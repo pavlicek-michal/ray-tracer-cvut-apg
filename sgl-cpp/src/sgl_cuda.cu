@@ -30,11 +30,21 @@ int numNodes = 0;
 std::vector<int> triangleIndices;
 int numTriangleIndices = 0;
 
+__device__ float3 stepsToHeatmap(int steps) {
+	// 0 = Blue, 50 = Green, 100+ = Red
+	float val = (float)steps / 100.0f;
+
+	float r = fmaxf(0.0f, val - 1.0f);
+	float g = fmaxf(0.0f, 1.0f - fabsf(val - 1.0f));
+	float b = fmaxf(0.0f, 1.0f - val);
+	return make_float3(r, g, b);
+}
+
 __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
                               TriangleGPU* triangles, int* triangleIndices,
                               float& outDistance, int& outMaterialIdx,
                               float3& outNormal, float3 sceneMin,
-                              float3 sceneMax) {
+                              float3 sceneMax, int& steps) {
 	float tMin, tMax;
 	if (!intersectAABB(rayOrigin, rayDir, sceneMin, sceneMax, tMin, tMax)) {
 		outDistance = 1e20f;
@@ -51,6 +61,8 @@ __device__ void stackTraverse(float3 rayOrigin, float3 rayDir, KDNode* kdNodes,
 	outMaterialIdx = -1;
 
 	while (true) {
+		steps++;
+
 		if (tMin > outDistance)
 			break;
 
@@ -130,7 +142,7 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
                                 KDNode* kdNodes, TriangleGPU* triangles,
                                 int* triangleIndices, float& outDistance,
                                 int& outMaterialIdx, float3& outNormal,
-                                float3 sceneMin, float3 sceneMax) {
+                                float3 sceneMin, float3 sceneMax, int& steps) {
 	outDistance = 1e20f;
 	outMaterialIdx = -1;
 
@@ -146,6 +158,8 @@ __device__ void restartTraverse(float3 rayOrigin, float3 rayDir,
 	float tCurrent = tEnter;
 	float tNodeMax = tLeave;
 	while (tCurrent < tLeave) {
+		steps++;
+
 		KDNode& currNode = kdNodes[currNodeIdx];
 		short axis = currNode.axis;
 
@@ -204,7 +218,8 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
                                    KDNode* kdNodes, TriangleGPU* triangles,
                                    int* triangleIndices, float& outDistance,
                                    int& outMaterialIdx, float3& outNormal,
-                                   float3 sceneMin, float3 sceneMax) {
+                                   float3 sceneMin, float3 sceneMax,
+                                   int& steps) {
 	outDistance = 1e20f;
 	outMaterialIdx = -1;
 
@@ -221,6 +236,8 @@ __device__ void shortStackTraverse(float3 rayOrigin, float3 rayDir,
 
 	int currNodeIdx = 0;
 	while (tMin < tLeave) {
+		steps++;
+
 		KDNode& currNode = kdNodes[currNodeIdx];
 		short axis = currNode.axis;
 
@@ -301,7 +318,7 @@ phongGPU(float3 surfacePoint, float3 surfaceNormal, MaterialGPU* material,
          float3 cameraPosition, PointLightGPU* lights, int numLights,
          TriangleGPU* triangles, int numTriangles, SphereGPU* spheres,
          int numSpheres, KDNode* kdNodes, int* triangleIndices, float3 sceneMin,
-         float3 sceneMax, float* r, float* g, float* b) {
+         float3 sceneMax, float* r, float* g, float* b, int& steps) {
 	float3 viewDirection = normalize(cameraPosition - surfacePoint);
 
 	for (int i = 0; i < numLights; ++i) {
@@ -342,15 +359,15 @@ phongGPU(float3 surfacePoint, float3 surfaceNormal, MaterialGPU* material,
 			if constexpr (Strat == KDStrategy::Stack) {
 				stackTraverse(shadowOrigin, lightDir, kdNodes, triangles,
 				              triangleIndices, hitDist, hitMat, hitNorm,
-				              sceneMin, sceneMax);
+				              sceneMin, sceneMax, steps);
 			} else if constexpr (Strat == KDStrategy::Restart) {
 				restartTraverse(shadowOrigin, lightDir, kdNodes, triangles,
 				                triangleIndices, hitDist, hitMat, hitNorm,
-				                sceneMin, sceneMax);
+				                sceneMin, sceneMax, steps);
 			} else if constexpr (Strat == KDStrategy::ShortStack) {
 				shortStackTraverse(shadowOrigin, lightDir, kdNodes, triangles,
 				                   triangleIndices, hitDist, hitMat, hitNorm,
-				                   sceneMin, sceneMax);
+				                   sceneMin, sceneMax, steps);
 			}
 
 			if (hitMat != -1 && hitDist < lightDistance - EPSILON) {
@@ -411,7 +428,8 @@ raytraceKernel(float* colorBuffer, int width, int height,
                PointLightGPU* pointLights, int numPointLights,
                float3 clearColor, float* inverseMVPData, float3 cameraPos,
                KDNode* kdNodes, int numKDNodes, int* triangleIndices,
-               int numTriangleIndices, float3 sceneMin, float3 sceneMax) {
+               int numTriangleIndices, float3 sceneMin, float3 sceneMax,
+               int* statsBuffer) {
 	int x = blockIdx.x * blockDim.x + threadIdx.x;
 	int y = blockIdx.y * blockDim.y + threadIdx.y;
 
@@ -452,6 +470,7 @@ raytraceKernel(float* colorBuffer, int width, int height,
 	float3 currentDirection = dir;
 	float3 throughput = make_float3(1.0f, 1.0f, 1.0f);
 
+	int steps = 0;
 	for (int bounce = 0; bounce < kConfig.bounces; bounce++) {
 		float closestHit = 1e20f;
 		int hitMaterialIdx = -1;
@@ -461,15 +480,16 @@ raytraceKernel(float* colorBuffer, int width, int height,
 		if constexpr (Strat == KDStrategy::Stack) {
 			stackTraverse(currentOrigin, currentDirection, kdNodes, triangles,
 			              triangleIndices, closestHit, hitMaterialIdx, normal,
-			              sceneMin, sceneMax);
+			              sceneMin, sceneMax, steps);
 		} else if constexpr (Strat == KDStrategy::Restart) {
 			restartTraverse(currentOrigin, currentDirection, kdNodes, triangles,
 			                triangleIndices, closestHit, hitMaterialIdx, normal,
-			                sceneMin, sceneMax);
+			                sceneMin, sceneMax, steps);
 		} else if constexpr (Strat == KDStrategy::ShortStack) {
 			shortStackTraverse(currentOrigin, currentDirection, kdNodes,
 			                   triangles, triangleIndices, closestHit,
-			                   hitMaterialIdx, normal, sceneMin, sceneMax);
+			                   hitMaterialIdx, normal, sceneMin, sceneMax,
+			                   steps);
 		} else if constexpr (Strat == KDStrategy::None) {
 			// simple loop, replaced by kd-tree
 			for (int i = 0; i < numTriangles; ++i) {
@@ -507,7 +527,7 @@ raytraceKernel(float* colorBuffer, int width, int height,
 			phongGPU<Strat>(hitPoint, normal, &mat, currentOrigin, pointLights,
 			                numPointLights, triangles, numTriangles, spheres,
 			                numSpheres, kdNodes, triangleIndices, sceneMin,
-			                sceneMax, &r, &g, &b);
+			                sceneMax, &r, &g, &b, steps);
 
 			color.x += r * throughput.x;
 			color.y += g * throughput.y;
@@ -585,9 +605,20 @@ raytraceKernel(float* colorBuffer, int width, int height,
 
 	int pixelIndex = (y * width + x) * 3;
 
-	colorBuffer[pixelIndex + 0] = color.x;
-	colorBuffer[pixelIndex + 1] = color.y;
-	colorBuffer[pixelIndex + 2] = color.z;
+	if (kConfig.outputMode == HEATMAP) {
+		float3 heat = stepsToHeatmap(steps);
+		colorBuffer[pixelIndex + 0] = heat.x;
+		colorBuffer[pixelIndex + 1] = heat.y;
+		colorBuffer[pixelIndex + 2] = heat.z;
+	} else {
+		colorBuffer[pixelIndex + 0] = color.x;
+		colorBuffer[pixelIndex + 1] = color.y;
+		colorBuffer[pixelIndex + 2] = color.z;
+	}
+
+	if (kConfig.collectStatistics == 1 && statsBuffer != nullptr) {
+		statsBuffer[y * width + x] = steps;
+	}
 }
 
 void cudaRayTracing(const std::vector<std::unique_ptr<Object>>& objects,
@@ -709,10 +740,55 @@ void launchKernels(float* colorBuffer, int width, int height,
 	cudaMemcpy(d_triangle_indices, triangleIndices.data(), triIndicesSize,
 	           cudaMemcpyHostToDevice);
 
+	int* d_statsBuffer = nullptr;
+	if (hostConfig.collectStatistics == 1) {
+		cudaMalloc(&d_statsBuffer, width * height * sizeof(int));
+		cudaMemset(d_statsBuffer, 0, width * height * sizeof(int));
+	}
+
 	// size is always 512x512
 	dim3 blockSize(16, 16);
 	dim3 gridSize((width + blockSize.x - 1) / blockSize.x,
 	              (height + blockSize.y - 1) / blockSize.y);
+
+	// warmup
+	for (int i = 0; i < hostConfig.warmupFrames; i++) {
+		switch (KDstrat) {
+		case KDStrategy::None:
+			raytraceKernel<KDStrategy::None><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		case KDStrategy::Stack:
+			raytraceKernel<KDStrategy::Stack><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		case KDStrategy::Restart:
+			raytraceKernel<KDStrategy::Restart><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		case KDStrategy::ShortStack:
+			raytraceKernel<KDStrategy::ShortStack><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		}
+	}
+	cudaDeviceSynchronize();
 
 	// timing
 	cudaEvent_t start, stop;
@@ -720,51 +796,89 @@ void launchKernels(float* colorBuffer, int width, int height,
 	cudaEventCreate(&stop);
 
 	cudaEventRecord(start);
+
 	// call the kernel
-	switch (KDstrat) {
-	case KDStrategy::None:
-		raytraceKernel<KDStrategy::None><<<gridSize, blockSize>>>(
-		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
-		    numSpheres, d_materials, numMaterials, d_pointLights,
-		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
-		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
-		    sceneAABB.min, sceneAABB.max);
-		break;
-	case KDStrategy::Stack:
-		raytraceKernel<KDStrategy::Stack><<<gridSize, blockSize>>>(
-		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
-		    numSpheres, d_materials, numMaterials, d_pointLights,
-		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
-		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
-		    sceneAABB.min, sceneAABB.max);
-		break;
-	case KDStrategy::Restart:
-		raytraceKernel<KDStrategy::Restart><<<gridSize, blockSize>>>(
-		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
-		    numSpheres, d_materials, numMaterials, d_pointLights,
-		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
-		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
-		    sceneAABB.min, sceneAABB.max);
-		break;
-	case KDStrategy::ShortStack:
-		raytraceKernel<KDStrategy::ShortStack><<<gridSize, blockSize>>>(
-		    d_ColorBuffer, width, height, d_triangles, numTriangles, d_spheres,
-		    numSpheres, d_materials, numMaterials, d_pointLights,
-		    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
-		    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
-		    sceneAABB.min, sceneAABB.max);
-		break;
+	for (int i = 0; i < hostConfig.iterations; i++) {
+		switch (KDstrat) {
+		case KDStrategy::None:
+			raytraceKernel<KDStrategy::None><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		case KDStrategy::Stack:
+			raytraceKernel<KDStrategy::Stack><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		case KDStrategy::Restart:
+			raytraceKernel<KDStrategy::Restart><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		case KDStrategy::ShortStack:
+			raytraceKernel<KDStrategy::ShortStack><<<gridSize, blockSize>>>(
+			    d_ColorBuffer, width, height, d_triangles, numTriangles,
+			    d_spheres, numSpheres, d_materials, numMaterials, d_pointLights,
+			    numPointLights, clearColorGPU, d_inverseMVPData, cameraPos,
+			    d_kd_nodes, numNodes, d_triangle_indices, numTriangleIndices,
+			    sceneAABB.min, sceneAABB.max, d_statsBuffer);
+			break;
+		}
 	}
+
 	cudaEventRecord(stop);
 
 	cudaEventSynchronize(stop);
-	float milliseconds = 0;
-	cudaEventElapsedTime(&milliseconds, start, stop);
-	printf("GPU Time: %.4f ms\n", milliseconds);
+
+	float totalMilliseconds = 0;
+	cudaEventElapsedTime(&totalMilliseconds, start, stop);
+	float avgMilliseconds = totalMilliseconds / (float)hostConfig.iterations;
+
+	double seconds = avgMilliseconds / 1000.0;
+	double mrays = ((double)width * (double)height) / (seconds * 1000000.0);
+
+	printf("GPU Avg Time: %.4f ms | Perf: %.2f MRays/s\n", avgMilliseconds,
+	       mrays);
+
+	std::string stratName = "Unknown";
+	if (KDstrat == KDStrategy::Stack)
+		stratName = "stack";
+	else if (KDstrat == KDStrategy::Restart)
+		stratName = "restart";
+	else if (KDstrat == KDStrategy::ShortStack)
+		stratName = "short-stack";
+
+	std::cout << "BENCHMARK_DATA," << stratName << "," << width << "," << height
+	          << "," << avgMilliseconds << "," << mrays << std::endl;
 
 	// copy results back
 	cudaMemcpy(colorBuffer, d_ColorBuffer, colorBufferSize,
 	           cudaMemcpyDeviceToHost);
+
+	if (hostConfig.collectStatistics == 1 && d_statsBuffer != nullptr) {
+		std::vector<int> h_stats(width * height);
+		cudaMemcpy(h_stats.data(), d_statsBuffer, width * height * sizeof(int),
+		           cudaMemcpyDeviceToHost);
+
+		long long totalSteps = 0;
+		for (int s : h_stats)
+			totalSteps += s;
+		double avgSteps = (double)totalSteps / (double)(width * height);
+
+		std::cout << "STATS_DATA," << stratName << "," << avgSteps << std::endl;
+	}
+
+	if (d_statsBuffer)
+		cudaFree(d_statsBuffer);
 
 	// free allocated device memory
 	cudaFree(d_triangles);

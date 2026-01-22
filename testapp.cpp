@@ -54,7 +54,7 @@ using json = nlohmann::json;
 #endif
 
 #if !defined(USE_GUI) && defined(_MSC_VER)
-#define USE_GUI 1
+#define USE_GUI 0
 #endif
 
 #ifdef TEST_0A
@@ -554,6 +554,37 @@ void loadConfig(const std::string& path) {
 				runMultiplier = scn["runMultiplier"];
 		}
 
+		if (data.contains("benchmark")) {
+			auto& bmrk = data["benchmark"];
+			if (bmrk.contains("warmup_frames")) {
+				hostConfig.warmupFrames = bmrk["warmup_frames"];
+				std::cout << "hostConfig.warmupFrames: "
+				          << hostConfig.warmupFrames << std::endl;
+			}
+			if (bmrk.contains("iterations")) {
+				hostConfig.iterations = bmrk["iterations"];
+				std::cout << "hostConfig.iterations: " << hostConfig.iterations
+				          << std::endl;
+			}
+			if (bmrk.contains("collect_statistics")) {
+				hostConfig.collectStatistics = bmrk["collect_statistics"];
+				std::cout << "hostConfig.collectStatistics: "
+				          << hostConfig.collectStatistics << std::endl;
+			}
+			if (bmrk.contains("output_mode")) {
+				if (bmrk["output_mode"] == "color") {
+					hostConfig.outputMode = OutputMode::COLOR;
+				} else if (bmrk["output_mode"] == "heatmap") {
+					hostConfig.outputMode = OutputMode::HEATMAP;
+				} else {
+					hostConfig.outputMode = OutputMode::HEATMAP;
+				}
+
+				std::cout << "hostConfig.outputMode: " << hostConfig.outputMode
+				          << std::endl;
+			}
+		}
+
 		uploadConfigToGPU(hostConfig);
 	} catch (const json::parse_error& e) {
 		std::cerr << "JSON Parse Error: " << e.what() << std::endl;
@@ -598,7 +629,18 @@ int main(int argc, char** argv) {
 		totalTime += time;
 
 		cout << "done in " << time << " sec." << endl;
-		WriteTGA(("results/" + g_sceneFileName +
+
+		std::string strategy;
+		if (KDstrat == KDStrategy::None) {
+			strategy = "_cpu";
+		} else if (KDstrat == KDStrategy::Stack) {
+			strategy = "_stack";
+		} else if (KDstrat == KDStrategy::Restart) {
+			strategy = "_restart";
+		} else if (KDstrat == KDStrategy::ShortStack) {
+			strategy = "_short_stack";
+		}
+		WriteTGA(("results/" + g_sceneFileName + strategy +
 		          std::string(useGPU ? "_gpu.tga" : "_cpu.tga"))
 		             .c_str());
 	}
@@ -821,13 +863,7 @@ int main(int argc, char** argv) {
 		        .c_str());
 	}
 #endif
-
 	cout << "TotalTime : " << totalTime << endl;
-
-#if USE_GUI
-	// execute main application loop for event processing
-	glutMainLoop();
-#endif
 
 	CleanUp();
 
