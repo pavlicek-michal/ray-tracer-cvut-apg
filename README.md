@@ -11,7 +11,7 @@ A project implementing CPU rasterizer and ray tracer in C++ and GPU ray tracer w
 
 | Software Rasterizer _(lines, circles, ellipses...)_ | Cornell boxes with area lights | CPU ray tracer _(reflections, refractions and environmental map)_ |
 | :---: | :---: | :---: |
-| ![Software Rasterizer](/results/test2b-ref.png) | ![Cornell boxes](/results/test5b-ref.png) | ![CPU ray tracer](/results/test5c-ref.png) 
+| ![Software Rasterizer](/results/test2b-ref.png) | ![Cornell boxes](/results/test5b-ref.png) | ![CPU ray tracer](/results/test5c-ref.png) |
 
 ---
 
@@ -31,7 +31,7 @@ The CPU renderer implements two approaches:
 
 ## GPU Ray Tracer (`GPU` branch)
 
-The GPU program ports the CPU ray tracer on the GPU using the CUDA platform. It contains a subset of the functionality of the CPU ray tracer, including reflections. The benchmarks have been measured on NVIDIA GTX 1070 Ti with Pascal CC 6.1. Testing scenes include simple Cornell blocks, a custom scene filled with mirror blocks and the Stanford bunny.
+The GPU program ports the CPU ray tracer to the GPU using the CUDA platform. It contains a subset of the functionality of the CPU ray tracer, including reflections. The benchmarks have been measured on NVIDIA GTX 1070 Ti with Pascal CC 6.1. Testing scenes include simple Cornell blocks, a custom scene filled with mirror blocks and the Stanford bunny.
 
 The GPU part focuses on comparing kd tree traversal strategies, including `stack`, `restart` and `short stack`. These strategies are further explained in the [report](/report/cuda-kdtree.pdf). 
 
@@ -61,3 +61,4 @@ mkdir build && cd build
 cmake .. && make -j
 cd ..
 ./testapp
+```
