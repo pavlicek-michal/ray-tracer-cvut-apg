@@ -13,11 +13,11 @@
 #define RUN_UNIT_TESTS true
 
 // #define TEST0
-// #define TEST1
+//#define TEST1
 // #define TEST2
 // #define TEST3
-// #define TEST4
-#define TEST5
+#define TEST4
+// #define TEST5
 
 #ifdef TEST0
 #define WIDTH 800
@@ -1003,8 +1003,10 @@ void CleanUp(void) {
 void myDisplay(void) {
 	float* cb = sglGetColorBufferPointer();
 
-	if (cb)
+	if (cb) {
+		glRasterPos2f(-1.0F, -1.0F);
 		glDrawPixels(Width, Height, GL_RGB, GL_FLOAT, cb);
+	}
 
 	// swap buffers (float buffering)
 	glutSwapBuffers();
@@ -1090,6 +1092,12 @@ void myKeyboard(unsigned char key, int x, int y) {
 }
 
 #endif
+
+void PresentCurrentScene(void) {
+#if USE_GUI
+	myDisplay();
+#endif
+}
 
 int main(int argc, char** argv) {
 	runMultiplier = (argc > 1 ? atoi(argv[1]) : 1);
@@ -1418,6 +1426,7 @@ int main(int argc, char** argv) {
 
 		cout << "done in " << time << " sec." << endl;
 		WriteTGA("results/test5a.tga");
+		PresentCurrentScene();
 	}
 #endif
 
@@ -1433,6 +1442,7 @@ int main(int argc, char** argv) {
 
 		cout << "done in " << time << " sec." << endl;
 		WriteTGA("results/test5b.tga");
+		PresentCurrentScene();
 	}
 #endif
 
@@ -1448,6 +1458,7 @@ int main(int argc, char** argv) {
 
 		cout << "done in " << time << " sec." << endl;
 		WriteTGA("results/test5c.tga");
+		PresentCurrentScene();
 	}
 #endif
 
@@ -1463,10 +1474,12 @@ int main(int argc, char** argv) {
 
 		cout << "done in " << time << " sec." << endl;
 		WriteTGA("results/test5d.tga");
+		PresentCurrentScene();
 	}
 #endif
 
 	cout << "TotalTime : " << totalTime << endl;
+	cout << "Use keys 0-3 to switch scenes; q to quit." << endl;
 
 #if USE_GUI
 	// execute main application loop for event processing

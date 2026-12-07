@@ -59,3 +59,5 @@ The GPU part focuses on comparing kd tree traversal strategies, including `stack
 # CPU version (main)
 mkdir build && cd build
 cmake .. && make -j
+cd ..
+./testapp

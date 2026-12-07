@@ -12,6 +12,8 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
+option(USE_GUI "Enable the interactive GLUT window" ON)
+
 # GLUT.
 find_package(GLUT)
 
@@ -27,9 +29,6 @@ endif (WIN32)
 if (APPLE)
   set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -framework OpenGL -framework GLUT")
 endif (APPLE)
-
-# Do not use GUI by default.
-add_definitions(-DUSE_GUI=1)
 
 set(HDR
   hdrloader.h
@@ -54,6 +53,12 @@ add_executable(${NAME}
   ${HDR}
   ${SRC}
 )
+
+if (USE_GUI)
+  target_compile_definitions(${NAME} PRIVATE USE_GUI=1)
+else()
+  target_compile_definitions(${NAME} PRIVATE USE_GUI=0)
+endif()
 
 # Use freeglut on Windows.
 if (WIN32)
